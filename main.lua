@@ -47,6 +47,34 @@ local shotPlan = {
 function love.load(args)
   for _, a in ipairs(args or {}) do
     if a == "--shots" then shots = 1 end
+    local shots4 = a:match("^%-%-shots4=?(%w*)$")
+    if shots4 then
+      -- dev: screenshots of the 2 vs 2 menu, table and talk menu
+      shotPlan = {
+        { t = 0.3, f = function() scenes.menu.keypressed("tab") end },
+        { t = 0.8, shot = "menu4.png" },
+        { t = 0.85, f = function() scenes.menu.mousepressed(520, 685, 1) end }, -- How to play
+        { t = 0.95, shot = "rules4.png" },
+        { t = 1.0, f = function() SwitchScene("play", shots4 ~= "" and shots4 or "hard", 4) end },
+        { t = 6.5, shot = "table4.png" },
+        { t = 6.7, f = function() scenes.play.devOpenTalk() end },
+        { t = 7.2, shot = "talk4.png" },
+        { t = 7.4, f = function() scenes.menu.keypressed("tab") love.event.quit() end },
+      }
+      shots = 1
+    end
+    local auto4 = a:match("^%-%-autoplay4=?(%w*)$")
+    if auto4 then
+      -- dev: a hands-off 2 vs 2 game (the human seat plays and talks with the medium AI)
+      AUTOPLAY = 3
+      shotPlan = {
+        { t = 0.3, f = function() SwitchScene("play", auto4 ~= "" and auto4 or "medium", 4) end },
+        { t = 7.0, shot = "midgame4a.png" },
+        { t = 12.0, shot = "midgame4b.png" },
+        { t = 300, f = function() love.event.quit() end },
+      }
+      shots = 1
+    end
     local wavSecs = a:match("^%-%-musicwav=?(%d*)$")
     if wavSecs then
       -- dev: render the music offline to music.wav in the save folder, print stats, quit

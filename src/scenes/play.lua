@@ -1,8 +1,11 @@
--- The table: human (player 1, bottom) vs computer (player 2, top).
+-- The table. 1 vs 1: human (seat 1, bottom) vs computer (seat 2, top).
+-- 2 vs 2: human (seat 1, bottom) and partner (seat 3, top) vs seats 2 (right) and 4 (left).
 local lg = love.graphics
 local C = require "src.cards"
 local Game = require "src.game"
 local AI = require "src.ai"
+local AI4 = require "src.ai4"
+local Talk = require "src.talk"
 local Art = require "src.art"
 local UI = require "src.ui"
 local Tween = require "src.tween"
@@ -13,25 +16,75 @@ local Portrait = require "src.portrait"
 
 local Play = {}
 
-local HUMAN, CPU = 1, 2
+local HUMAN = 1
 local CW = 112
 local CH = CW * Art.H / Art.W
-local HAND_Y = { 800 - CH / 2 - 26, CH / 2 + 22 }
-local HAND_GAP = 134
-local DECK_X, DECK_Y = 190, 400
-local TRUMP_X = DECK_X + 62
-local TRICK_POS = { { x = 572, y = 405, r = -0.06 }, { x = 708, y = 395, r = 0.08 } }
-local PILE = { { x = 1120, y = 610 }, { x = 1120, y = 190 } }
-local PORTRAIT_X, PORTRAIT_Y, PORTRAIT_W = 958, 100, 114
 local AI_MIN_THINK = { easy = 0.55, medium = 0.7, hard = 0.8, insane = 0.3 }
+local teamOf = Game.teamOf
+local TEAM_COL = { { 0.6, 1, 0.6, 1 }, { 1, 0.65, 0.55, 1 } }
 
-local nextDealer = CPU -- the human leads the first game
+---------------------------------------------------------------- table layouts
+local L2 = {
+  n = 2,
+  deck = { x = 190, y = 400 },
+  piles = { { x = 1120, y = 610 }, { x = 1120, y = 190 } },
+  statusY = 500, toastY = 290,
+  trickW = CW,
+  seats = {
+    [2] = { px = 958, py = 100, pw = 114 },
+  },
+}
+local HAND_Y2 = { 800 - CH / 2 - 26, CH / 2 + 22 }
+local TRICK2 = { { x = 572, y = 405, r = -0.06 }, { x = 708, y = 395, r = 0.08 } }
+function L2.handPos(p, i, n)
+  local x = 640 + (i - (n + 1) / 2) * 134
+  local r = (i - (n + 1) / 2) * 0.035
+  if p ~= HUMAN then r = -r end
+  return x, HAND_Y2[p], r, CW
+end
+function L2.trickPos(_, slot) local t = TRICK2[slot] return t.x, t.y, t.r end
+function L2.bubble(seat, pt)
+  local by = seat.py + seat.pw * 7 / 12
+  pt:drawBubble(seat.px + 80, by + 54, seat.px, by + 46, true)
+end
+
+local SW = 78 -- the other players' face-down cards
+local L4 = {
+  n = 4,
+  deck = { x = 100, y = 300 },
+  piles = { { x = 1120, y = 610 }, { x = 1120, y = 190 } },
+  statusY = 210, toastY = 290,
+  trickW = 100,
+  seats = {
+    [2] = { px = 924, py = 232, pw = 96, bx = 1034, by = 542, tx = 924, ty = 528, right = true },
+    [3] = { px = 790, py = 80, pw = 96, bx = 850, by = 52, tx = 836, ty = 70 },
+    [4] = { px = 380, py = 232, pw = 96, bx = 270, by = 542, tx = 380, ty = 528 },
+  },
+  humanBubble = { bx = 842, by = 598, tx = 832, ty = 614 },
+}
+local TRICK4 = {
+  { x = 640, y = 470, r = -0.04 }, { x = 744, y = 400, r = 0.10 },
+  { x = 640, y = 330, r = 0.05 }, { x = 536, y = 400, r = -0.09 },
+}
+function L4.handPos(p, i, n)
+  local k = i - (n + 1) / 2
+  if p == HUMAN then return 640 + k * 134, 800 - CH / 2 - 26, k * 0.035, CW end
+  if p == 3 then return 640 - k * 42, 84, math.pi - k * 0.06, SW end
+  if p == 2 then return 924, 446 + k * 42, -math.pi / 2 + k * 0.05, SW end
+  return 380, 446 - k * 42, math.pi / 2 + k * 0.05, SW
+end
+function L4.trickPos(p) local t = TRICK4[p] return t.x, t.y, t.r end
+function L4.bubble(seat, pt)
+  pt:drawBubble(seat.bx, seat.by, seat.tx, seat.ty, seat.right)
+end
+
+local nextDealer = { [2] = 2, [4] = 4 } -- the human leads the first game of each mode
 
 local S -- per-game state
 
 ---------------------------------------------------------------- sprites
-local function newSprite(c, x, y, r, faceUp)
-  local sp = { c = c, x = x, y = y, r = r or 0, flip = faceUp and 1 or 0, lift = 0, z = 0 }
+local function newSprite(c, x, y, r, faceUp, w)
+  local sp = { c = c, x = x, y = y, r = r or 0, w = w or CW, flip = faceUp and 1 or 0, lift = 0, z = 0 }
   S.zc = S.zc + 1
   sp.z = S.zc
   S.sprites[c] = sp
@@ -40,36 +93,28 @@ end
 
 local function toTop(sp) S.zc = S.zc + 1; sp.z = S.zc end
 
-local function moveSprite(sp, x, y, r, dur, faceUp, easing)
+local function moveSprite(sp, x, y, r, dur, faceUp, easing, w)
   local props = { x = x, y = y, r = r or 0 }
   if faceUp ~= nil then props.flip = faceUp and 1 or 0 end
+  if w then props.w = w end
   Tween.to(sp, dur, props, easing)
-end
-
-local function handPos(p, i, n)
-  local x = 640 + (i - (n + 1) / 2) * HAND_GAP
-  local r = (i - (n + 1) / 2) * 0.035
-  if p == CPU then r = -r end
-  return x, HAND_Y[p], r
 end
 
 local function layoutHand(p, dur)
   local hand = S.game.hands[p]
   for i, c in ipairs(hand) do
     local sp = S.sprites[c]
-    local x, y, r = handPos(p, i, #hand)
-    moveSprite(sp, x, y, r, dur or 0.35, p == HUMAN)
+    local x, y, r, w = S.L.handPos(p, i, #hand)
+    moveSprite(sp, x, y, r, dur or 0.35, p == HUMAN, nil, w)
   end
 end
+
+local function nameOf(p) return p == HUMAN and "You" or S.seats[p].name end
 
 ---------------------------------------------------------------- flow helpers (run inside the flow coroutine)
 local function wait(t)
   local e = 0
   while e < t do e = e + coroutine.yield() end
-end
-
-local function waitTweens()
-  while Tween.anyActive() do coroutine.yield() end
 end
 
 local function toast(text, x, y, color)
@@ -80,18 +125,20 @@ local function drawFromDeck(p, c)
   local isTrump = (c == S.game.trumpCard and #S.game.deck == 0)
   local sp = S.sprites[c]
   if not isTrump or not sp then
-    sp = newSprite(c, DECK_X, DECK_Y, 0, false)
+    sp = newSprite(c, S.L.deck.x, S.L.deck.y, 0, false)
   end
   toTop(sp)
   Sfx.play("deal")
   layoutHand(p, 0.45)
 end
 
-local function aiChoose()
+local function aiChoose(p)
   local level = S.level
-  local g = S.game:clone(true) -- include the public play history (used by Insane)
+  local n = S.n
+  local g = S.game:clone(true) -- include the public play history and table talk
   local co = coroutine.create(function()
-    return AI.choose(g, CPU, level, coroutine.yield)
+    if n == 4 then return AI4.choose(g, p, level, coroutine.yield) end
+    return AI.choose(g, p, level, coroutine.yield)
   end)
   local elapsed = 0
   local result
@@ -106,23 +153,41 @@ local function aiChoose()
   return result
 end
 
+-- table talk: record it and show the speech bubble
+local function speak(p, kind)
+  S.game:say(p, kind)
+  local text = Talk.SAY[kind]
+  if p == HUMAN then
+    S.humanTalk.bubble = { text = text, t = 0, dur = 3.4, talk = true }
+  else
+    S.seats[p].portrait:talk(text, 3.4)
+  end
+end
+
 local function humanChoose()
-  if AUTOPLAY then -- dev mode: the medium AI plays for the human
+  if AUTOPLAY then -- dev mode: the medium AI plays (and talks) for the human
     wait(0.3)
+    if S.n == 4 then
+      local i = AI4.medium(S.game, HUMAN)
+      local kind = AI4.speak(S.game, HUMAN, i, "medium")
+      if kind then speak(HUMAN, kind); wait(0.8) end
+      return i
+    end
     return AI.medium(S.game, HUMAN)
   end
   S.awaiting = true
   S.choice = nil
   while not S.choice do coroutine.yield() end
   S.awaiting = false
+  S.talkOpen = false
   local i = S.choice
   S.choice = nil
   return i
 end
 
--- Someone has passed 60: ask whether to stop now or play out the remaining cards.
+-- A team has passed 60: ask whether to stop now or play out the remaining cards.
 local function askEndEarly()
-  S.prompt = { winner = S.game.scores[HUMAN] > 60 and HUMAN or CPU, t = 0 }
+  S.prompt = { winner = S.game.scores[1] > 60 and 1 or 2, t = 0 }
   if AUTOPLAY then -- dev mode exercises the early-end path
     wait(1.5)
     lg.captureScreenshot("prompt.png")
@@ -144,118 +209,153 @@ local function playCard(p, i)
   local sp = S.sprites[c]
   sp.lift = 0
   toTop(sp)
-  local pos = TRICK_POS[slot]
-  moveSprite(sp, pos.x, pos.y, pos.r, 0.38, true)
+  local x, y, r = S.L.trickPos(p, slot)
+  moveSprite(sp, x, y, r, 0.38, true, nil, S.L.trickW)
   layoutHand(p, 0.35)
   wait(0.26) -- snap as the card lands on the felt
   Sfx.play("play")
   wait(0.14)
 end
 
+-- faces react to a finished trick; at most one of them says something
+local function reactToTrick(w, pts, played)
+  local g = S.game
+  local wt = teamOf(w)
+  local speaker
+  if w ~= HUMAN then
+    speaker = w
+  else
+    local losers = {}
+    for p = 2, S.n do if teamOf(p) ~= wt then losers[#losers + 1] = p end end
+    speaker = losers[love.math.random(#losers)]
+  end
+  for p = 2, S.n do
+    local seat = S.seats[p]
+    local mine = teamOf(p)
+    -- the running mood follows the score and recent momentum (public info only)
+    seat.portrait:trick(wt == mine and pts or -pts, g.scores[mine] - g.scores[3 - mine])
+    local quiet = p ~= speaker
+    if wt == mine then
+      -- gloat when trumping one of the other side's 10s or 11s
+      local wc = played[w]
+      local trumpedLoad = false
+      if C.suit(wc) == g.trumpSuit then
+        for q, c in pairs(played) do
+          if teamOf(q) ~= mine and C.suit(c) ~= g.trumpSuit and C.points(c) >= 10 then trumpedLoad = true end
+        end
+      end
+      if trumpedLoad and (p == w or S.n == 2) then
+        seat.portrait:event("briscola", quiet)
+      elseif pts >= 10 then
+        seat.portrait:event("bigWin", quiet)
+      end
+    elseif pts >= 10 then
+      seat.portrait:event("bigLoss", quiet)
+    end
+  end
+end
+
 local function flow()
   local g = S.game
-  -- deal: 3 each, alternating from the non-dealer
-  local first = 3 - g.dealer
+  local n = S.n
+  local first = g.dealer % n + 1
   S.status = "Shuffling..."
   Sfx.play("shuffle")
   wait(1.3)
   S.status = "Dealing..."
-  -- remember the initial hands and hide them until dealt
-  local order = {}
+  -- deal 3 each, one at a time from the player after the dealer
   for k = 1, 3 do
-    order[#order + 1] = { p = first, c = g.hands[first][k], k = k }
-    order[#order + 1] = { p = g.dealer, c = g.hands[g.dealer][k], k = k }
-  end
-  S.dealt = { [HUMAN] = 0, [CPU] = 0 }
-  for _, d in ipairs(order) do
-    local sp = newSprite(d.c, DECK_X, DECK_Y, 0, false)
-    S.dealt[d.p] = S.dealt[d.p] + 1
-    local x, y, r = handPos(d.p, d.k, 3)
-    moveSprite(sp, x, y, r, 0.4, d.p == HUMAN)
-    Sfx.play("deal")
-    wait(0.14)
+    for j = 0, n - 1 do
+      local p = (first - 1 + j) % n + 1
+      local c = g.hands[p][k]
+      local sp = newSprite(c, S.L.deck.x, S.L.deck.y, 0, false)
+      local x, y, r, w = S.L.handPos(p, k, 3)
+      moveSprite(sp, x, y, r, 0.4, p == HUMAN, nil, w)
+      Sfx.play("deal")
+      wait(n == 4 and 0.1 or 0.14)
+    end
   end
   -- reveal briscola
-  local tsp = newSprite(g.trumpCard, DECK_X, DECK_Y, 0, false)
+  local tsp = newSprite(g.trumpCard, S.L.deck.x, S.L.deck.y, 0, false)
   tsp.z = -1
-  moveSprite(tsp, TRUMP_X, DECK_Y, math.pi / 2, 0.5, true)
+  moveSprite(tsp, S.L.deck.x + 62, S.L.deck.y, math.pi / 2, 0.5, true)
   wait(0.3)
   Sfx.play("play", 0.6)
   wait(0.55)
   S.trumpShown = true
   toast("Briscola: " .. C.SUITS[g.trumpSuit], 640, 400, UI.GOLD)
-  S.opp:event("start")
+  local greeter = love.math.random(2, n)
+  for p = 2, n do S.seats[p].portrait:event("start", p ~= greeter) end
   wait(0.6)
 
   while not g:isOver() do
-    -- each player plays one card
-    while #g.table < 2 do
+    -- everyone plays one card
+    while #g.table < n do
       local p = g.turn
       local leading = #g.table == 0
       if p == HUMAN then
-        S.status = leading and "Your lead — choose a card" or ("Your turn — answer " .. S.oppName .. "'s card")
+        if leading then S.status = "Your lead — choose a card"
+        elseif n == 2 then S.status = "Your turn — answer " .. nameOf(2) .. "'s card"
+        else S.status = "Your turn — choose a card" end
         playCard(p, humanChoose())
       else
-        S.status = S.oppName .. " is thinking..."
-        S.thinking = true
-        S.opp:setBase("thinking")
-        local i = aiChoose()
-        S.thinking = false
-        S.opp:setBase("neutral")
+        local seat = S.seats[p]
+        S.status = seat.name .. " is thinking..."
+        S.thinking = p
+        seat.portrait:setBase("thinking")
+        local i = aiChoose(p)
+        S.thinking = nil
+        seat.portrait:setBase("neutral")
+        if n == 4 then
+          local kind = AI4.speak(g, p, i, S.level)
+          if kind then speak(p, kind); wait(1.0) end
+        end
         playCard(p, i)
       end
     end
     -- resolve trick
     S.status = ""
     wait(0.45)
-    local trickCards = { g.table[1].c, g.table[2].c }
+    local trickCards = {}
     local played = {}
-    for _, e in ipairs(g.table) do played[e.p] = e.c end
-    local winnerCard = g.table[1].c
-    if g:trickWinner() ~= g.table[1].p then winnerCard = g.table[2].c end
+    for k, e in ipairs(g.table) do trickCards[k] = e.c; played[e.p] = e.c end
+    local _, winnerCard = g:trickWinner()
     local w, pts = g:resolve()
+    local wt = teamOf(w)
     S.highlight = winnerCard
-    -- the opponent's running mood follows the score and recent momentum (public info only)
-    S.opp:trick(w == CPU and pts or -pts, g.scores[CPU] - g.scores[HUMAN])
-    -- the opponent reacts to big tricks, and gloats when trumping one of your 10s or 11s
-    if w == CPU then
-      local cc, hc = played[CPU], played[HUMAN]
-      if C.suit(cc) == g.trumpSuit and C.suit(hc) ~= g.trumpSuit and C.points(hc) >= 10 then
-        S.opp:event("briscola")
-      elseif pts >= 10 then
-        S.opp:event("bigWin")
-      end
-    elseif pts >= 10 then
-      S.opp:event("bigLoss")
-    end
-    local msg
-    if w == HUMAN then msg = pts > 0 and ("You take the trick  +" .. pts) or "You take the trick"
-    else msg = pts > 0 and (S.oppName .. " takes the trick  +" .. pts) or (S.oppName .. " takes the trick") end
-    toast(msg, 640, 290, w == HUMAN and { 0.6, 1, 0.6, 1 } or { 1, 0.65, 0.55, 1 })
+    reactToTrick(w, pts, played)
+    local who = (w == HUMAN) and "You take" or (nameOf(w) .. " takes")
+    local msg = pts > 0 and (who .. " the trick  +" .. pts) or (who .. " the trick")
+    toast(msg, 640, S.L.toastY, TEAM_COL[wt])
     wait(0.9)
     S.highlight = nil
+    local pile = S.L.piles[wt]
     for _, c in ipairs(trickCards) do
       local sp = S.sprites[c]
       toTop(sp)
       local jx, jy = love.math.random(-6, 6), love.math.random(-6, 6)
-      moveSprite(sp, PILE[w].x + jx, PILE[w].y + jy, love.math.random() * 0.3 - 0.15, 0.45, false, "inOutCubic")
-      sp.pile = w
+      moveSprite(sp, pile.x + jx, pile.y + jy, love.math.random() * 0.3 - 0.15, 0.45, false, "inOutCubic", CW)
+      sp.pile = wt
     end
     Sfx.play("deal", 0.7) -- trick swept into the winner's pile
     wait(0.5)
-    S.shownScores[w] = g.scores[w]
+    S.shownScores[wt] = g.scores[wt]
     -- winner decided before the last trick: offer to end early (asked once per game)
-    if not S.decided and (g.scores[HUMAN] > 60 or g.scores[CPU] > 60) and not g:isOver() then
+    if not S.decided and (g.scores[1] > 60 or g.scores[2] > 60) and not g:isOver() then
       S.decided = true
       S.status = ""
-      S.opp:event(g.scores[CPU] > 60 and "gameWon" or "gameLost")
+      local winTeam = g.scores[1] > 60 and 1 or 2
+      local speaker = love.math.random(2, n)
+      for p = 2, n do
+        S.seats[p].portrait:event(teamOf(p) == winTeam and "gameWon" or "gameLost", p ~= speaker)
+      end
       if askEndEarly() == "end" then break end
     end
     -- draw
     local draws = g:drawPhase()
     for _, d in ipairs(draws) do
       drawFromDeck(d.p, d.c)
-      wait(0.22)
+      wait(n == 4 and 0.16 or 0.22)
     end
     if #draws > 0 then
       if #g.deck == 0 then
@@ -268,16 +368,42 @@ local function flow()
   -- game over
   wait(0.6)
   local r = g:result()
-  local outcome = r == HUMAN and "w" or (r == CPU and "l" or "d")
-  if not AUTOPLAY then Stats.record(S.level, outcome) end
-  SwitchScene("result", g, S.level, S.opp)
+  local outcome = r == 1 and "w" or (r == 2 and "l" or "d")
+  if not AUTOPLAY then Stats.record(Stats.key(S.level, n), outcome) end
+  SwitchScene("result", g, S.level, { n = n, seats = S.seats })
 end
 
 ---------------------------------------------------------------- scene API
-function Play.enter(level)
+local function canTalk()
+  return S.n == 4 and S.awaiting and not S.paused and not S.prompt and not S.game:spokeThisTrick(HUMAN)
+end
+
+-- talk menu geometry
+local TALK_X, TALK_W, TALK_ROW = 850, 410, 42
+local function talkRows()
+  local n = #Talk.KINDS
+  local h = 44 + n * TALK_ROW + 8
+  local y0 = 690 - h
+  return y0, h
+end
+
+local function chooseTalk(k)
+  local kind = Talk.KINDS[k]
+  if kind and canTalk() and Talk.allowed(S.game, HUMAN, kind) then
+    speak(HUMAN, kind)
+    S.talkOpen = false
+    return true
+  end
+  return false
+end
+
+function Play.enter(level, n)
   Music.setPlaying(true)
+  n = (n == 4) and 4 or 2
   S = {
     level = level or "medium",
+    n = n,
+    L = n == 4 and L4 or L2,
     sprites = {},
     zc = 0,
     toasts = {},
@@ -286,11 +412,17 @@ function Play.enter(level)
     shownScores = { 0, 0 },
     paused = false,
     hoverIndex = nil,
+    humanTalk = {},
+    talkOpen = false,
   }
-  S.opp = Portrait.new(S.level)
-  S.oppName = S.opp:name()
-  S.game = Game.new(os.time() + love.math.random(1, 1e6), nextDealer)
-  nextDealer = 3 - nextDealer
+  S.seats = {}
+  for p = 2, n do
+    local who = (n == 4) and Portrait.CAST4[S.level][p] or S.level
+    local pt = Portrait.new(who)
+    S.seats[p] = { portrait = pt, name = pt:name(), partner = (n == 4 and p == 3) }
+  end
+  S.game = Game.new(os.time() + love.math.random(1, 1e6), nextDealer[n], n)
+  nextDealer[n] = nextDealer[n] % n + 1
   S.flow = coroutine.create(flow)
   local cx = 640
   S.pauseButtons = {
@@ -304,6 +436,8 @@ function Play.enter(level)
     UI.button("Play it out", cx + 20, 440, 230, 60, function() S.promptChoice = "continue" end,
       { size = 24, color = { 0.16, 0.38, 0.20 } }),
   }
+  S.talkButton = UI.button("Talk to partner", 862, 704, 186, 44, function() S.talkOpen = not S.talkOpen end,
+    { size = 19, color = { 0.12, 0.22, 0.30 } })
 end
 
 local function drawPrompt()
@@ -312,21 +446,25 @@ local function drawPrompt()
   lg.setColor(0, 0, 0, 0.55 * a)
   lg.rectangle("fill", 0, 0, UI.VW, UI.VH)
   UI.panel(640 - 320, 250, 640, 280, 0.94)
-  local title, color
-  if p.winner == HUMAN then
-    title, color = "You've reached 61 — the game is yours!", { 0.65, 1, 0.6, 1 }
+  local title, score
+  if S.n == 2 then
+    if p.winner == 1 then title = "You've reached 61 — the game is yours!"
+    else title = nameOf(2) .. " has reached 61 and wins" end
+    score = string.format("You  %d   —   %d  %s", S.game.scores[1], S.game.scores[2], nameOf(2))
   else
-    title, color = S.oppName .. " has reached 61 and wins", { 1, 0.65, 0.55, 1 }
+    if p.winner == 1 then title = "Your team has reached 61 — the game is yours!"
+    else title = Portrait.SHORT[S.seats[2].portrait.level] .. " & " .. Portrait.SHORT[S.seats[4].portrait.level] .. " reach 61 and win" end
+    score = string.format("Your team  %d   —   %d  Opponents", S.game.scores[1], S.game.scores[2])
   end
-  UI.ctext(title, 640, 272, 28, color, true)
-  UI.ctext(string.format("You  %d   —   %d  %s", S.game.scores[HUMAN], S.game.scores[CPU], S.oppName), 640, 324, 24, UI.CREAM)
+  UI.ctext(title, 640, 272, 28, TEAM_COL[p.winner], true)
+  UI.ctext(score, 640, 324, 24, UI.CREAM)
   UI.ctext("End the game now, or play out the remaining cards for the final score?", 640, 376, 17, UI.DIM)
   for _, b in ipairs(S.promptButtons) do b:draw() end
   UI.ctext("Enter: end now   ·   P: play it out", 640, 506, 13, { 1, 1, 1, 0.45 })
 end
 
 local function hoveredHandIndex()
-  if not S.awaiting or S.paused then return nil end
+  if not S.awaiting or S.paused or S.talkOpen then return nil end
   local mx, my = UI.mouse()
   local hand = S.game.hands[HUMAN]
   -- test from rightmost (drawn on top) to leftmost
@@ -339,18 +477,35 @@ local function hoveredHandIndex()
   return nil
 end
 
+local function hoveredTalkRow()
+  if not S.talkOpen then return nil end
+  local mx, my = UI.mouse()
+  local y0 = talkRows()
+  if mx < TALK_X or mx > TALK_X + TALK_W then return nil end
+  local k = math.floor((my - (y0 + 44)) / TALK_ROW) + 1
+  if k >= 1 and k <= #Talk.KINDS then return k end
+  return nil
+end
+
 function Play.update(dt)
   if S.paused then
     for _, b in ipairs(S.pauseButtons) do b:update(dt) end
     return
   end
-  S.opp:update(dt)
+  for p = 2, S.n do S.seats[p].portrait:update(dt) end
+  local hb = S.humanTalk.bubble
+  if hb then
+    hb.t = hb.t + dt
+    if hb.t > hb.dur then S.humanTalk.bubble = nil end
+  end
   S.menuButton:update(dt)
+  if not canTalk() then S.talkOpen = false end
+  if canTalk() then S.talkButton:update(dt) end
   if S.prompt then
     S.prompt.t = S.prompt.t + dt
     for _, b in ipairs(S.promptButtons) do b:update(dt) end
   end
-  local speed = love.keyboard.isDown("space") and 4 or 1
+  local speed = (love.keyboard.isDown("space") and not S.talkOpen) and 4 or 1
   if AUTOPLAY then speed = AUTOPLAY end
   local sdt = dt * speed
   Tween.update(sdt)
@@ -390,22 +545,23 @@ local function drawSprite(sp)
       if c == sp.c and sp.lift > 0.5 then opts.glow = { 1, 0.95, 0.6, 0.8 * sp.lift } end
     end
   end
-  Art.drawCard(sp.c, sp.x, sp.y - lift, CW, sp.r, faceUp, opts)
+  Art.drawCard(sp.c, sp.x, sp.y - lift, sp.w, sp.r, faceUp, opts)
 end
 
 local function drawDeck()
   local g = S.game
+  local dx, dy = S.L.deck.x, S.L.deck.y
   -- trump card sits under the pile (drawn via its sprite, low z)
   local n = #g.deck
   if S.trumpShown then n = n - 1 end -- the trump is shown separately
   if n < 0 then n = 0 end
   local layers = math.ceil(n / 3)
   for i = 0, layers - 1 do
-    Art.drawCard(nil, DECK_X - i * 0.6, DECK_Y - i * 1.2, CW, 0, false, { shadow = i == 0 })
+    Art.drawCard(nil, dx - i * 0.6, dy - i * 1.2, CW, 0, false, { shadow = i == 0 })
   end
   local remain = #g.deck
   if remain > 0 then
-    UI.ctext(remain .. (remain == 1 and " card" or " cards"), DECK_X + 20, DECK_Y + CH / 2 + 30, 18, UI.CREAM, true)
+    UI.ctext(remain .. (remain == 1 and " card" or " cards"), dx + 20, dy + CH / 2 + 30, 18, UI.CREAM, true)
   end
 end
 
@@ -437,6 +593,29 @@ local function drawLegend()
   UI.text("120 in total  ·  61 to win", x, y + h - 22, 13, UI.DIM, "center", w)
 end
 
+local function drawSeats()
+  for p = 2, S.n do
+    local seat, pos = S.seats[p], S.L.seats[p]
+    local pt = seat.portrait
+    pt:draw(pos.px, pos.py, pos.pw)
+    local sub
+    if S.n == 2 then
+      sub = AI.LABELS[S.level] .. " difficulty"
+    else
+      sub = (seat.partner and "Your partner" or "Opponent") .. "  ·  " .. AI.LABELS[S.level]
+    end
+    pt:drawPlaque(pos.px, pos.py, pos.pw, sub)
+    -- standing announcements ("I have the Asso di briscola") stay on show until played
+    if S.n == 4 then
+      local live = Talk.liveClaims(S.game, p)
+      if #live > 0 then
+        local text = "holds " .. table.concat(live, " & ") .. " di briscola"
+        UI.text(text, pos.px - 110, pos.py + pos.pw * 7 / 12 + 48, 13, UI.GOLD, "center", 220)
+      end
+    end
+  end
+end
+
 local function drawHud()
   local g = S.game
   drawLegend()
@@ -447,24 +626,45 @@ local function drawHud()
   UI.text(C.SUITS[g.trumpSuit], 84, 48, 26, UI.CREAM, nil, nil, true)
   UI.text(C.SUIT_EN[g.trumpSuit], 86, 80, 15, UI.DIM)
 
-  -- opponent portrait and name plaque
-  S.opp:draw(PORTRAIT_X, PORTRAIT_Y, PORTRAIT_W)
-  S.opp:drawPlaque(PORTRAIT_X, PORTRAIT_Y, PORTRAIT_W, AI.LABELS[S.level] .. " difficulty")
+  drawSeats()
 
-  -- capture piles
-  for p = 1, 2 do
-    local px, py = PILE[p].x, PILE[p].y
-    local has = #g.captured[p] > 0
+  -- capture piles, one per side
+  for t = 1, 2 do
+    local px, py = S.L.piles[t].x, S.L.piles[t].y
+    local has = #g.captured[t] > 0
     if not has then
       lg.setColor(1, 1, 1, 0.12)
       lg.setLineWidth(2)
       lg.rectangle("line", px - CW / 2, py - CH / 2, CW, CH, 10, 10)
       lg.setLineWidth(1)
     end
-    local label = p == HUMAN and "Your tricks" or (S.oppName .. "'s tricks")
-    local ty = p == HUMAN and (py - CH / 2 - 52) or (py + CH / 2 + 14)
+    local label
+    if S.n == 2 then label = t == 1 and "Your tricks" or (nameOf(2) .. "'s tricks")
+    else label = t == 1 and "Your team" or "Opponents" end
+    local ty = t == 1 and (py - CH / 2 - 52) or (py + CH / 2 + 14)
     UI.ctext(label, px, ty, 16, UI.DIM, true)
-    UI.ctext(S.shownScores[p] .. " pts", px, ty + 18, 22, UI.GOLD, true)
+    UI.ctext(S.shownScores[t] .. " pts", px, ty + 18, 22, UI.GOLD, true)
+  end
+end
+
+local function drawTalkMenu()
+  local y0, h = talkRows()
+  UI.panel(TALK_X, y0, TALK_W, h, 0.95)
+  UI.text("TABLE TALK", TALK_X + 16, y0 + 10, 16, UI.GOLD)
+  UI.text("everyone hears it", TALK_X, y0 + 12, 13, UI.DIM, "right", TALK_W - 16)
+  local hover = hoveredTalkRow()
+  for k, kind in ipairs(Talk.KINDS) do
+    local ry = y0 + 44 + (k - 1) * TALK_ROW
+    local ok = Talk.allowed(S.game, HUMAN, kind)
+    if ok and hover == k then
+      lg.setColor(1, 0.85, 0.4, 0.16)
+      lg.rectangle("fill", TALK_X + 6, ry, TALK_W - 12, TALK_ROW - 2, 6, 6)
+    end
+    local a = ok and 1 or 0.32
+    UI.text(tostring(k), TALK_X + 14, ry + 9, 17, { UI.GOLD[1], UI.GOLD[2], UI.GOLD[3], a })
+    local m = Talk.MENU[kind]
+    UI.text(m[1], TALK_X + 40, ry + 2, 17, { UI.CREAM[1], UI.CREAM[2], UI.CREAM[3], a })
+    UI.text(m[2], TALK_X + 40, ry + 22, 13, { UI.DIM[1], UI.DIM[2], UI.DIM[3], a * 0.9 })
   end
 end
 
@@ -489,21 +689,25 @@ function Play.draw()
     local text = S.status
     if S.thinking then
       local dots = math.floor(love.timer.getTime() * 3) % 4
-      text = S.oppName .. " is thinking" .. string.rep(".", dots)
+      text = nameOf(S.thinking) .. " is thinking" .. string.rep(".", dots)
     end
     local w = math.max(320, UI.textWidth(text, 20) + 40)
-    UI.panel(640 - w / 2, 500, w, 38, 0.6)
-    UI.ctext(text, 640, 508, 20, UI.CREAM)
+    UI.panel(640 - w / 2, S.L.statusY, w, 38, 0.6)
+    UI.ctext(text, 640, S.L.statusY + 8, 20, UI.CREAM)
   end
   if S.awaiting then
-    UI.ctext("Click a card or press 1–3   ·   hold Space to speed up   ·   M " ..
+    local talk = S.n == 4 and "   ·   T talks" or ""
+    UI.ctext("Click a card or press 1–3" .. talk .. "   ·   hold Space to speed up   ·   M " ..
       (Sfx.muted and "unmutes" or "mutes") .. " sound   ·   N music   ·   Q quips " ..
       (Portrait.quips and "off" or "on"), 640, 776, 14, { 1, 1, 1, 0.45 })
   end
 
-  -- opponent's speech bubble, below the name plaque
-  S.opp:drawBubble(PORTRAIT_X + 80, PORTRAIT_Y + PORTRAIT_W * 7 / 12 + 54,
-    PORTRAIT_X, PORTRAIT_Y + PORTRAIT_W * 7 / 12 + 46, true)
+  -- speech bubbles
+  for p = 2, S.n do S.L.bubble(S.L.seats[p], S.seats[p].portrait) end
+  if S.n == 4 and S.humanTalk.bubble then
+    local hb = S.L.humanBubble
+    Portrait.drawBubble(S.humanTalk, hb.bx, hb.by, hb.tx, hb.ty)
+  end
 
   -- toasts
   for _, t in ipairs(S.toasts) do
@@ -514,6 +718,10 @@ function Play.draw()
   end
 
   S.menuButton:draw()
+  if canTalk() then
+    S.talkButton:draw()
+    if S.talkOpen then drawTalkMenu() end
+  end
 
   if S.prompt then drawPrompt() end
 
@@ -526,6 +734,9 @@ function Play.draw()
   end
 end
 
+-- dev (--shots4): open the talk menu for a screenshot
+function Play.devOpenTalk() if canTalk() then S.talkOpen = true end end
+
 ---------------------------------------------------------------- input
 function Play.mousepressed(x, y, b)
   if S.paused then
@@ -537,6 +748,14 @@ function Play.mousepressed(x, y, b)
     for _, btn in ipairs(S.promptButtons) do if btn:mousepressed(x, y, b) then return end end
     return
   end
+  if canTalk() then
+    if S.talkButton:mousepressed(x, y, b) then return end
+    if S.talkOpen then
+      local k = hoveredTalkRow()
+      if k then chooseTalk(k) else S.talkOpen = false end
+      return
+    end
+  end
   if b == 1 and S.awaiting then
     local i = hoveredHandIndex()
     if i then S.choice = i end
@@ -544,6 +763,12 @@ function Play.mousepressed(x, y, b)
 end
 
 function Play.keypressed(key)
+  if S.talkOpen then
+    if key == "escape" or key == "t" then S.talkOpen = false return end
+    local k = tonumber(key)
+    if k then chooseTalk(k) end
+    return
+  end
   if key == "escape" then S.paused = not S.paused return end
   if S.paused then return end
   if S.prompt then
@@ -553,9 +778,15 @@ function Play.keypressed(key)
   end
   if key == "q" then
     Portrait.toggleQuips()
-    if not Portrait.quips then S.opp.bubble = nil end
+    if not Portrait.quips then
+      for p = 2, S.n do
+        local pt = S.seats[p].portrait
+        if pt.bubble and not pt.bubble.talk then pt.bubble = nil end
+      end
+    end
     return
   end
+  if key == "t" and canTalk() then S.talkOpen = true return end
   local n = tonumber(key)
   if n and S.awaiting and n >= 1 and n <= #S.game.hands[HUMAN] then
     S.choice = n

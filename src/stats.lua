@@ -1,13 +1,23 @@
--- Win/loss/draw record per difficulty, saved in the LOVE save directory.
+-- Win/loss/draw record per difficulty and mode, saved in the LOVE save directory.
+-- Keys: "easy" .. "insane" for 1 vs 1, "team_easy" .. "team_insane" for 2 vs 2.
 local Stats = {}
 local FILE = "stats.lua"
 
-Stats.data = {
-  easy = { w = 0, l = 0, d = 0 },
-  medium = { w = 0, l = 0, d = 0 },
-  hard = { w = 0, l = 0, d = 0 },
-  insane = { w = 0, l = 0, d = 0 },
-}
+local LEVELS = { "easy", "medium", "hard", "insane" }
+Stats.KEYS = {}
+Stats.data = {}
+for _, prefix in ipairs({ "", "team_" }) do
+  for _, lvl in ipairs(LEVELS) do
+    local k = prefix .. lvl
+    Stats.KEYS[#Stats.KEYS + 1] = k
+    Stats.data[k] = { w = 0, l = 0, d = 0 }
+  end
+end
+
+-- the stats key for a difficulty in a 2- or 4-player game
+function Stats.key(level, n)
+  return (n == 4 and "team_" or "") .. level
+end
 
 function Stats.load()
   if not love.filesystem.getInfo(FILE) then return end
@@ -15,8 +25,8 @@ function Stats.load()
   if not ok or not chunk then return end
   local ok2, t = pcall(setfenv(chunk, {}))
   if not ok2 or type(t) ~= "table" then return end
-  for lvl, rec in pairs(Stats.data) do
-    local s = t[lvl]
+  for k, rec in pairs(Stats.data) do
+    local s = t[k]
     if type(s) == "table" then
       rec.w, rec.l, rec.d = tonumber(s.w) or 0, tonumber(s.l) or 0, tonumber(s.d) or 0
     end
@@ -25,23 +35,23 @@ end
 
 function Stats.save()
   local parts = { "return {\n" }
-  for _, lvl in ipairs({ "easy", "medium", "hard", "insane" }) do
-    local r = Stats.data[lvl]
-    parts[#parts + 1] = string.format("  %s = { w = %d, l = %d, d = %d },\n", lvl, r.w, r.l, r.d)
+  for _, k in ipairs(Stats.KEYS) do
+    local r = Stats.data[k]
+    parts[#parts + 1] = string.format("  %s = { w = %d, l = %d, d = %d },\n", k, r.w, r.l, r.d)
   end
   parts[#parts + 1] = "}\n"
   pcall(love.filesystem.write, FILE, table.concat(parts))
 end
 
 -- outcome: "w" | "l" | "d"
-function Stats.record(level, outcome)
-  local r = Stats.data[level]
+function Stats.record(key, outcome)
+  local r = Stats.data[key]
   r[outcome] = r[outcome] + 1
   Stats.save()
 end
 
-function Stats.line(level)
-  local r = Stats.data[level]
+function Stats.line(key)
+  local r = Stats.data[key]
   return string.format("Won %d  ·  Lost %d  ·  Drawn %d", r.w, r.l, r.d)
 end
 

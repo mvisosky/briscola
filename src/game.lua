@@ -1,25 +1,37 @@
--- Pure Briscola rules engine. No timing, no drawing.
+-- Pure Briscola rules engine for 2 players, or 4 players in two partnerships.
+-- No timing, no drawing.
+--
+-- Seats are numbered in playing order (counter-clockwise round the table).
+-- With 4 players, seats 1 & 3 are one team and seats 2 & 4 the other.
+-- Scores and captured cards are kept per team; with 2 players each seat is its own team.
 local C = require "src.cards"
 
 local Game = {}
 Game.__index = Game
 
--- dealer: 1 or 2. The non-dealer leads first.
-function Game.new(seed, dealer)
+local function teamOf(p) return (p - 1) % 2 + 1 end
+Game.teamOf = teamOf
+
+-- dealer: a seat number. The player after the dealer leads first. n: 2 (default) or 4.
+function Game.new(seed, dealer, n)
+  n = n or 2
   local g = setmetatable({}, Game)
   local rng = love.math.newRandomGenerator(seed or os.time())
-  g.deck = C.shuffle(C.newDeck(), function(n) return rng:random(n) end)
-  g.hands = { {}, {} }
+  g.n = n
+  g.deck = C.shuffle(C.newDeck(), function(k) return rng:random(k) end)
+  g.hands = {}
+  for p = 1, n do g.hands[p] = {} end
   g.table = {}       -- { {p=, c=}, ... } current trick
   g.captured = { {}, {} }
   g.scores = { 0, 0 }
   g.played = {}      -- every card played so far (public knowledge)
-  g.dealer = dealer or 2
-  local first = 3 - g.dealer
-  -- deal 3 each, alternating, non-dealer first; draw from the end of the array
+  g.dealer = dealer or n
+  local first = g.dealer % n + 1
+  -- deal 3 each, one at a time, starting after the dealer; draw from the end of the array
   for _ = 1, 3 do
-    table.insert(g.hands[first], table.remove(g.deck))
-    table.insert(g.hands[g.dealer], table.remove(g.deck))
+    for k = 0, n - 1 do
+      table.insert(g.hands[(first - 1 + k) % n + 1], table.remove(g.deck))
+    end
   end
   -- turn up the trump and put it at the bottom of the pile (drawn last)
   g.trumpCard = table.remove(g.deck)
@@ -27,27 +39,40 @@ function Game.new(seed, dealer)
   g.trumpSuit = C.suit(g.trumpCard)
   g.leader = first
   g.turn = first
+  g.trickNo = 1
   -- public event log: plays (with the situation) and draws (card only when publicly visible)
   g.history = {}
+  -- table talk: { {p=, kind=, h=#history when said, trick=}, ... } (public)
+  g.talk = {}
   return g
 end
 
--- keepHistory: copy the public event log (needed by the Insane AI; skipped in search for speed)
+function Game:team(p) return teamOf(p) end
+
+-- keepHistory: copy the public event log and table talk (needed by the stronger AIs;
+-- skipped in search for speed)
 function Game:clone(keepHistory)
   local g = setmetatable({}, Game)
   local function cp(t) local r = {} for i = 1, #t do r[i] = t[i] end return r end
+  g.n = self.n
   g.deck = cp(self.deck)
-  g.hands = { cp(self.hands[1]), cp(self.hands[2]) }
+  g.hands = {}
+  for p = 1, self.n do g.hands[p] = cp(self.hands[p]) end
   g.table = {}
   for i, e in ipairs(self.table) do g.table[i] = { p = e.p, c = e.c } end
   g.captured = { cp(self.captured[1]), cp(self.captured[2]) }
   g.scores = { self.scores[1], self.scores[2] }
   g.played = cp(self.played)
   g.dealer, g.trumpCard, g.trumpSuit = self.dealer, self.trumpCard, self.trumpSuit
-  g.leader, g.turn = self.leader, self.turn
-  if keepHistory and self.history then g.history = cp(self.history) end
+  g.leader, g.turn, g.trickNo = self.leader, self.turn, self.trickNo
+  if keepHistory then
+    if self.history then g.history = cp(self.history) end
+    if self.talk then g.talk = cp(self.talk) end
+  end
   return g
 end
+
+function Game:nextSeat(p) return p % self.n + 1 end
 
 function Game:legalMoves(p)
   local m = {}
@@ -66,18 +91,22 @@ function Game:play(p, i)
   end
   self.table[#self.table + 1] = { p = p, c = c }
   self.played[#self.played + 1] = c
-  if #self.table == 1 then
-    self.turn = 3 - p
+  if #self.table < self.n then
+    self.turn = p % self.n + 1
   else
     self.turn = nil -- trick complete; call resolve()
   end
   return c
 end
 
+-- Seat currently winning the trick on the table (the trick may be incomplete).
 function Game:trickWinner()
-  local a, b = self.table[1], self.table[2]
-  if C.beats(b.c, a.c, self.trumpSuit) then return b.p end
-  return a.p
+  local best = self.table[1]
+  for i = 2, #self.table do
+    local e = self.table[i]
+    if C.beats(e.c, best.c, self.trumpSuit) then best = e end
+  end
+  return best.p, best.c
 end
 
 function Game:trickPoints()
@@ -86,27 +115,31 @@ function Game:trickPoints()
   return s
 end
 
--- Resolve a complete trick. Returns winner, points.
+-- Resolve a complete trick. Returns winning seat, points.
 function Game:resolve()
-  assert(#self.table == 2, "trick not complete")
+  assert(#self.table == self.n, "trick not complete")
   local w = self:trickWinner()
   local pts = self:trickPoints()
+  local t = teamOf(w)
   for _, e in ipairs(self.table) do
-    table.insert(self.captured[w], e.c)
+    table.insert(self.captured[t], e.c)
   end
-  self.scores[w] = self.scores[w] + pts
+  self.scores[t] = self.scores[t] + pts
   self.table = {}
   self.leader = w
   self.turn = w
+  self.trickNo = (self.trickNo or 1) + 1
   return w, pts
 end
 
--- After a trick: winner draws first, then the other. Returns { {p=, c=}, ... }
+-- After a trick: the winner draws first, then the others in playing order.
+-- Returns { {p=, c=}, ... }
 function Game:drawPhase()
   local draws = {}
   if #self.deck == 0 then return draws end
   local w = self.leader
-  for _, p in ipairs({ w, 3 - w }) do
+  for k = 0, self.n - 1 do
+    local p = (w - 1 + k) % self.n + 1
     local c = table.remove(self.deck)
     table.insert(self.hands[p], c)
     if self.history then
@@ -118,11 +151,32 @@ function Game:drawPhase()
   return draws
 end
 
-function Game:isOver()
-  return #self.hands[1] == 0 and #self.hands[2] == 0 and #self.table == 0
+-- Table talk: record that seat p said `kind` (see src/talk.lua).
+function Game:say(p, kind)
+  if not self.talk then self.talk = {} end
+  self.talk[#self.talk + 1] = { p = p, kind = kind, h = self.history and #self.history or 0, trick = self.trickNo }
 end
 
--- 1 or 2 for the winner, 0 for a draw
+-- Has seat p already spoken during the current trick?
+function Game:spokeThisTrick(p)
+  if not self.talk then return false end
+  for k = #self.talk, 1, -1 do
+    local t = self.talk[k]
+    if t.trick ~= self.trickNo then return false end
+    if t.p == p then return true end
+  end
+  return false
+end
+
+function Game:isOver()
+  if #self.table > 0 then return false end
+  for p = 1, self.n do
+    if #self.hands[p] > 0 then return false end
+  end
+  return true
+end
+
+-- 1 or 2 for the winning team (= seat with 2 players), 0 for a draw
 function Game:result()
   if self.scores[1] > 60 then return 1 end
   if self.scores[2] > 60 then return 2 end

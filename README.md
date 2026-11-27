@@ -32,6 +32,29 @@ Made with LÖVE
 - Q turns the opponent's speech-bubble quips on or off (remembered between sessions)
 - Once a player passes 60 points with cards still to play, you can end the game
   there (Enter) or play it out for the final score (P)
+- In 2 vs 2, press T (or click Talk to partner) on your turn to open the table talk menu
+- On the main menu, Tab switches between 1 vs 1 and 2 vs 2 (remembered between sessions)
+
+## 2 vs 2 with partners
+Choose **2 vs 2 · partners** on the main menu to play four-handed Briscola. You and your
+partner sit opposite each other, against the two players on your left and right. Play
+passes to the right. Partners pool their tricks, and the team with 61 or more of the 120
+points wins. Each difficulty seats a different cast, and all three computer players play
+at the chosen difficulty.
+
+**Table talk** is open, as in *briscola parlata*: everyone at the table hears it, opponents
+included. On your turn you can say one thing per trick:
+
+- tell your partner about your hand: "I have the Asso di briscola", "I have the Tre di
+  briscola", "I've got briscole", "No briscole here", "I'm holding a carico". Only true
+  claims are offered.
+- ask your partner to load points onto a trick you'll win ("Caricami!") or to play low
+  ("Liscio!").
+
+The computer players talk to their own partners in the same way, and they listen to
+everything said at the table. Announced trumps stay on show under the player's name
+until they are played. When the Hard and Insane players sample the hidden hands, they
+only consider hands that fit what has been said.
 
 ## Opponents
 Each difficulty has its own opponent, drawn in code in the same style as the court cards.
@@ -57,6 +80,10 @@ Requires LÖVE 11.x (developed and tested with 11.5).
     lovec . --shots              screenshots of gallery/menu/table into the save folder
     lovec . --musicwav[=SECS]    renders the background music to music.wav in the save folder
     lovec . --autoplay[=insane]  plays a full game hands-off (vs Hard, or the given level)
+    lovec . --test --match4=hard,medium --deals=20
+                                 2 vs 2 team matchup; each deal is played twice with teams swapped
+    lovec . --autoplay4[=hard]   plays a full 2 vs 2 game hands-off (Medium, or the given level)
+    lovec . --shots4             screenshots of the 2 vs 2 menu, rules, table and talk menu
 
 All card art (`src/art.lua`), sound effects (`src/sfx.lua`) and music (`src/music.lua`)
 are generated in code; there are no image or audio assets.

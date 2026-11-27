@@ -7,7 +7,7 @@ local Stats = require "src.stats"
 local Portrait = require "src.portrait"
 
 local Result = {}
-local game, level, buttons, t, counting, opp
+local game, level, buttons, t, counting, opp, partner, n
 
 local function countingCards(list)
   local r = {}
@@ -19,14 +19,23 @@ local function countingCards(list)
   return r
 end
 
-function Result.enter(g, lvl, portrait)
+-- ctx: { n = 2|4, seats = { [p] = { portrait = , name = } } } from the play scene
+function Result.enter(g, lvl, ctx)
   game, level, t = g, lvl, 0
-  opp = portrait or Portrait.new(lvl)
+  ctx = ctx or {}
+  n = ctx.n or 2
+  local seats = ctx.seats or {}
+  opp = seats[2] and seats[2].portrait or Portrait.new(lvl)
+  partner = (n == 4 and seats[3]) and seats[3].portrait or nil
+  Result.others = (n == 4 and seats[4]) and seats[4].portrait or nil
   local r = g:result()
   if r == 2 then opp:event("gameWon") elseif r == 1 then opp:event("gameLost") else opp:setBase("neutral") end
+  if partner then
+    if r == 1 then partner:event("gameWon") elseif r == 2 then partner:event("gameLost") else partner:setBase("neutral") end
+  end
   counting = { countingCards(g.captured[1]), countingCards(g.captured[2]) }
   buttons = {
-    UI.button("Play again", 640 - 250, 708, 230, 56, function() SwitchScene("play", level) end, { size = 24, color = { 0.16, 0.38, 0.20 } }),
+    UI.button("Play again", 640 - 250, 708, 230, 56, function() SwitchScene("play", level, n) end, { size = 24, color = { 0.16, 0.38, 0.20 } }),
     UI.button("Main menu", 640 + 20, 708, 230, 56, function() SwitchScene("menu") end, { size = 24 }),
   }
 end
@@ -34,6 +43,7 @@ end
 function Result.update(dt)
   t = t + dt
   opp:update(dt)
+  if partner then partner:update(dt) end
   if AUTOPLAY and t > 2 and not Result.shot then
     Result.shot = true
     lg.captureScreenshot("result.png")
@@ -43,36 +53,47 @@ function Result.update(dt)
   for _, b in ipairs(buttons) do b:update(dt) end
 end
 
+local function short(pt) return Portrait.SHORT[pt.level] or pt:name() end
+
 function Result.draw()
   local r = game:result()
   local title, color
-  if r == 1 then title, color = "You win!", { 0.65, 1, 0.6, 1 }
-  elseif r == 2 then title, color = opp:name() .. " wins", { 1, 0.6, 0.5, 1 }
+  local them = n == 4 and (short(opp) .. " & " .. short(Result.others)) or opp:name()
+  if r == 1 then title, color = n == 4 and "Your team wins!" or "You win!", { 0.65, 1, 0.6, 1 }
+  elseif r == 2 then title, color = them .. (n == 4 and " win" or " wins"), { 1, 0.6, 0.5, 1 }
   else title, color = "A draw — 60 each", UI.GOLD end
   local pop = math.min(1, t * 3)
   UI.ctext(title, 640, 30 + (1 - pop) * 20, 64, { color[1], color[2], color[3], pop }, true)
-  UI.ctext(string.format("You  %d   —   %d  %s", game.scores[1], game.scores[2], opp:name()), 640, 112, 34, UI.CREAM, true)
-  local info = AI.LABELS[level] .. " difficulty   ·   " .. Stats.line(level)
-  local unplayed = #game.deck + #game.hands[1] + #game.hands[2]
+  local us = n == 4 and ("You & " .. short(partner)) or "You"
+  UI.ctext(string.format("%s  %d   —   %d  %s", us, game.scores[1], game.scores[2], them), 640, 112, 34, UI.CREAM, true)
+  local key = Stats.key(level, n)
+  local info = (n == 4 and "2 vs 2   ·   " or "") .. AI.LABELS[level] .. " difficulty   ·   " .. Stats.line(key)
+  local unplayed = #game.deck
+  for p = 1, game.n do unplayed = unplayed + #game.hands[p] end
   if unplayed > 0 then
     info = "Ended early — " .. unplayed .. " cards left unplayed   ·   " .. info
   end
   UI.ctext(info, 640, 158, 16, UI.DIM)
 
-  local rows = { { "Your counting cards", 1, 330 }, { opp:name() .. "'s counting cards", 2, 555 } }
+  local rows
+  if n == 4 then
+    rows = { { "Your team's counting cards", 1, 330 }, { them .. "'s counting cards", 2, 555 } }
+  else
+    rows = { { "Your counting cards", 1, 330 }, { opp:name() .. "'s counting cards", 2, 555 } }
+  end
   for _, row in ipairs(rows) do
     local label, p, y = row[1], row[2], row[3]
     local cards = counting[p]
     UI.panel(60, y - 100, 1160, 200, 0.55)
     UI.text(label, 80, y - 92, 18, UI.GOLD)
     UI.text(game.scores[p] .. " pts  ·  " .. #game.captured[p] .. " cards taken", 80, y + 72, 15, UI.DIM)
-    local n = #cards
-    if n == 0 then
+    local k = #cards
+    if k == 0 then
       UI.ctext("No counting cards", 640, y - 10, 20, UI.DIM)
     else
       local w = 74
-      local step = math.min(w + 8, 1080 / math.max(1, n))
-      local x0 = 640 - step * (n - 1) / 2
+      local step = math.min(w + 8, 1080 / math.max(1, k))
+      local x0 = 640 - step * (k - 1) / 2
       for i, c in ipairs(cards) do
         local appear = math.min(1, math.max(0, (t - 0.2 - i * 0.04) * 5))
         Art.drawCard(c, x0 + (i - 1) * step, y + (1 - appear) * 30, w, 0, true, { alpha = appear })
@@ -80,10 +101,15 @@ function Result.draw()
     end
   end
 
-  -- the opponent, with their final expression and parting words
+  -- the opponent (and your partner), with their final expressions and parting words
   opp:draw(130, 92, 96)
   opp:drawPlaque(130, 92, 96)
   opp:drawBubble(62, 194, 130, 184)
+  if partner then
+    partner:draw(1150, 92, 96)
+    partner:drawPlaque(1150, 92, 96)
+    partner:drawBubble(1218, 194, 1150, 184, true)
+  end
 
   for _, b in ipairs(buttons) do b:draw() end
 end
@@ -93,7 +119,7 @@ function Result.mousepressed(x, y, b)
 end
 
 function Result.keypressed(key)
-  if key == "return" or key == "space" then SwitchScene("play", level)
+  if key == "return" or key == "space" then SwitchScene("play", level, n)
   elseif key == "escape" then SwitchScene("menu") end
 end
 

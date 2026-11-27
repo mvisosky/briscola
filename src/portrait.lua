@@ -296,13 +296,32 @@ function Portrait:react(mood, dur) self.temp, self.tempT = mood, dur or 2 end
 
 function Portrait:say(text, dur)
   if not Portrait.quips or not text then return end
+  -- never talk over table talk that is still showing
+  if self.bubble and self.bubble.talk and self.bubble.t < self.bubble.dur - 0.4 then return end
   self.bubble = { text = text, t = 0, dur = dur or 2.6 }
 end
 
+-- table talk (4 players): always shown, whatever the quips setting
+function Portrait:talk(text, dur)
+  self.bubble = { text = text, t = 0, dur = dur or 3.2, talk = true }
+end
+
+-- In 4-player games: who sits where, by chosen difficulty (seat 2 = right,
+-- 3 = partner opposite, 4 = left). Every computer player uses the chosen difficulty.
+Portrait.CAST4 = {
+  easy   = { [2] = "easy",   [3] = "hard",   [4] = "medium" },
+  medium = { [2] = "medium", [3] = "insane", [4] = "easy" },
+  hard   = { [2] = "hard",   [3] = "medium", [4] = "insane" },
+  insane = { [2] = "insane", [3] = "easy",   [4] = "hard" },
+}
+Portrait.SHORT = { easy = "Nonna", medium = "Beppe", hard = "Professore", insane = "Conte" }
+
 -- game events: "start", "bigWin", "bigLoss", "briscola", "gameWon", "gameLost"
-function Portrait:event(name)
+-- quiet: react with the face only (when another player is the one talking)
+function Portrait:event(name, quiet)
   local lines = self.char.lines[name]
   local pick = lines and lines[love.math.random(#lines)]
+  if quiet then pick = nil end
   if name == "start" then
     self:say(pick, 2.8)
   elseif name == "bigWin" then
@@ -317,7 +336,7 @@ function Portrait:event(name)
   elseif name == "gameWon" or name == "gameLost" then
     self:setBase(name == "gameWon" and "delighted" or "crestfallen")
     self.temp = nil
-    if not self.endSaid then self.endSaid = true; self:say(pick, 4) end
+    if pick and not self.endSaid then self.endSaid = true; self:say(pick, 4) end
   end
 end
 
@@ -499,7 +518,9 @@ function Portrait:drawPlaque(cx, cy, w, sub)
   if sub then UI.text(sub, cx - 100, y + 30, 13, UI.DIM, "center", 200) end
 end
 
--- Speech bubble. (x, y) = top-left; tail points at (tx, ty). align: "left" | "right" edge anchor
+-- Speech bubble. (x, y) = top-left; tail points at (tx, ty). alignRight: x is the right edge.
+-- The tail leaves from the top or bottom edge, or from a side when ty is level with the bubble.
+-- Table talk is drawn on pale gold paper so it stands out from idle quips.
 function Portrait:drawBubble(x, y, tx, ty, alignRight)
   local b = self.bubble
   if not b then return end
@@ -509,24 +530,39 @@ function Portrait:drawBubble(x, y, tx, ty, alignRight)
   local bw = UI.textWidth(b.text, size) + 26
   local bh = UI.textHeight(size) + 14
   if alignRight then x = x - bw end
+  local paper = b.talk and { 1.0, 0.92, 0.66 } or { 0.98, 0.95, 0.86 }
   local pop = 0.9 + 0.1 * math.min(1, b.t * 8)
   lg.push()
   lg.translate(tx, ty); lg.scale(pop); lg.translate(-tx, -ty)
-  -- tail
-  local bx = math.max(x + 14, math.min(x + bw - 14, tx))
-  local by = (ty < y) and y or (y + bh)
   lg.setColor(0, 0, 0, 0.25 * a)
   lg.rectangle("fill", x + 2, y + 4, bw, bh, 10, 10)
-  lg.setColor(0.98, 0.95, 0.86, a)
-  lg.polygon("fill", bx - 8, by, bx + 8, by, tx, ty)
+  -- tail: base points (b1, b2) on the bubble edge, inset base (i1, i2) to hide the seam
+  local b1x, b1y, b2x, b2y, i1x, i1y, i2x, i2y, dx, dy
+  if ty >= y and ty <= y + bh then
+    local side = (tx < x) and x or (x + bw)
+    local s = (tx < x) and 1 or -1
+    local cy = math.max(y + 10, math.min(y + bh - 10, ty))
+    b1x, b1y, b2x, b2y = side, cy - 7, side, cy + 7
+    i1x, i1y, i2x, i2y = side + s * 1.5, cy - 5.5, side + s * 1.5, cy + 5.5
+    dx, dy = s * 2, 0
+  else
+    local bx = math.max(x + 14, math.min(x + bw - 14, tx))
+    local by = (ty < y) and y or (y + bh)
+    local s = (ty < y) and 1 or -1
+    b1x, b1y, b2x, b2y = bx - 8, by, bx + 8, by
+    i1x, i1y, i2x, i2y = bx - 6.5, by + s * 1.5, bx + 6.5, by + s * 1.5
+    dx, dy = 0, s * 2
+  end
+  lg.setColor(paper[1], paper[2], paper[3], a)
+  lg.polygon("fill", b1x, b1y, b2x, b2y, tx, ty)
   lg.rectangle("fill", x, y, bw, bh, 10, 10)
   lg.setColor(0.52, 0.36, 0.06, a)
-  lg.setLineWidth(1.5)
+  lg.setLineWidth(b.talk and 2.2 or 1.5)
   lg.rectangle("line", x, y, bw, bh, 10, 10)
-  lg.setColor(0.98, 0.95, 0.86, a)
-  lg.polygon("fill", bx - 6.5, by + ((ty < y) and 1.5 or -1.5), bx + 6.5, by + ((ty < y) and 1.5 or -1.5), tx, ty + ((ty < y) and 2 or -2))
+  lg.setColor(paper[1], paper[2], paper[3], a)
+  lg.polygon("fill", i1x, i1y, i2x, i2y, tx + dx, ty + dy)
   lg.setColor(0.52, 0.36, 0.06, a)
-  lg.line(bx - 7, by, tx, ty, bx + 7, by)
+  lg.line(b1x, b1y, tx, ty, b2x, b2y)
   lg.setLineWidth(1)
   UI.text(b.text, x, y + 7, size, { 0.22, 0.14, 0.08, a }, "center", bw)
   lg.pop()

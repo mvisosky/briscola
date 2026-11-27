@@ -63,6 +63,13 @@ function love.load(args)
       }
       shots = 1
     end
+    local shot4 = a:match("^%-%-shot4=?(%w*)$")
+    if shot4 then
+      -- dev: play a 2 vs 2 game and save a README-style gameplay screenshot (gameplay4.png)
+      SHOWCASE4 = true
+      shotPlan = { { t = 0.3, f = function() SwitchScene("play", shot4 ~= "" and shot4 or "hard", 4) end } }
+      shots = 1
+    end
     local auto4 = a:match("^%-%-autoplay4=?(%w*)$")
     if auto4 then
       -- dev: a hands-off 2 vs 2 game (the human seat plays and talks with the medium AI)

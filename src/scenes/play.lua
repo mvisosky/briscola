@@ -175,6 +175,25 @@ local function humanChoose()
     end
     return AI.medium(S.game, HUMAN)
   end
+  if SHOWCASE4 then
+    -- dev (--shot4): the medium AI plays the human seat at normal speed; screenshot the
+    -- first turn with cards on the table and a computer player's table talk on show
+    S.awaiting = true
+    wait(0.5)
+    local talking = false
+    for p = 2, S.n do
+      local b = S.seats[p].portrait.bubble
+      if b and b.talk and b.t < b.dur - 1 then talking = true end
+    end
+    if (#S.game.table >= 2 and talking) or S.game.trickNo >= 9 then
+      lg.captureScreenshot("gameplay4.png")
+      wait(0.3)
+      love.event.quit()
+      wait(10)
+    end
+    S.awaiting = false
+    return AI4.medium(S.game, HUMAN)
+  end
   S.awaiting = true
   S.choice = nil
   while not S.choice do coroutine.yield() end

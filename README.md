@@ -4,13 +4,17 @@ The classic Italian trick-taking card game.
 
 Made with LÖVE
 
-![Main menu with the four opponents: Nonna Rosa, Zio Beppe, Il Professore and Il Conte](docs/screenshots/menu.png)
+![Main menu with the four opponents: Nonna Rosa, Zio Beppe, Il Professore and Il Conte, and the choice between 1 vs 1 and 2 vs 2 with partners](docs/screenshots/menu.png)
 
 ## Screenshots
 
 ![A game in progress against Il Conte on Insane difficulty](docs/screenshots/gameplay.png)
 
 *Playing against Il Conte, who has just taken a trick. The points legend is in the corner, and the trump suit is shown top left.*
+
+![A 2 vs 2 game: you and Zio Beppe against Il Conte and Il Professore](docs/screenshots/gameplay4.png)
+
+*2 vs 2 with partners. Zio Beppe, your partner, has announced the Asso di briscola, so it stays on show under his name. Il Conte has just told his partner "No briscole here." Everyone hears the table talk.*
 
 ![The end-of-game summary against Nonna Rosa](docs/screenshots/result.png)
 
@@ -83,7 +87,9 @@ Requires LÖVE 11.x (developed and tested with 11.5).
     lovec . --test --match4=hard,medium --deals=20
                                  2 vs 2 team matchup; each deal is played twice with teams swapped
     lovec . --autoplay4[=hard]   plays a full 2 vs 2 game hands-off (Medium, or the given level)
-    lovec . --shots4             screenshots of the 2 vs 2 menu, rules, table and talk menu
+    lovec . --shots4[=level]     screenshots of the 2 vs 2 menu, rules, table and talk menu
+    lovec . --shot4[=level]      plays a 2 vs 2 game and saves gameplay4.png on your turn
+                                 once there are cards on the table and table talk on show
 
 All card art (`src/art.lua`), sound effects (`src/sfx.lua`) and music (`src/music.lua`)
 are generated in code; there are no image or audio assets.

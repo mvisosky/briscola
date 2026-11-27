@@ -1,16 +1,14 @@
--- Procedural background music: a slow, warm, slightly woozy lounge loop in D minor.
--- Original composition generated live: detuned pads with "tape wobble", FM electric
--- piano, soft bass, a light swung beat and an occasional improvised melody with echo.
+-- Procedural background music: a small book of warm, slightly woozy "elevator music" songs.
+-- Original compositions generated live: detuned pads with "tape wobble", FM electric
+-- piano, soft bass, light drums and an occasional improvised melody with echo.
+-- Each song (a STYLES entry) sets the tempo, metre, groove, chords and melody scale;
+-- a new song is picked at random whenever a match starts (Music.newSong).
 -- Audio is synthesized a chunk at a time into a QueueableSource, so there is no load delay.
 local Music = {}
 
 local RATE = 44100
 local CHUNK = 2048
 local NBUF = 8 -- ~0.37 s of audio queued ahead
-local BPM = 72
-local SPB = RATE * 60 / BPM -- samples per beat
-local EIGHTH = SPB / 2
-local SWING = 0.30          -- off-beat eighths are pushed late by this fraction
 
 local BASE_VOLUME = 0.42
 local FILE = "music.txt"
@@ -34,41 +32,115 @@ local function tab(t, ph) -- ph in [0, 1)
   return t[i] + (t[i + 1] - t[i]) * (f - i)
 end
 
-local function mtof(n) return 440 * 2 ^ ((n - 69) / 12) end
-
----------------------------------------------------------------- harmony
--- 8-bar progression in D minor (rootless jazz voicings; bass carries the root)
-local PROG = {
-  { root = 38, notes = { 53, 57, 60, 64 } }, -- Dm9
-  { root = 43, notes = { 58, 62, 65, 69 } }, -- Gm9
-  { root = 36, notes = { 52, 55, 57, 62 } }, -- C6/9
-  { root = 45, notes = { 55, 59, 61, 66 } }, -- A13
-  { root = 38, notes = { 53, 57, 60, 64 } }, -- Dm9
-  { root = 46, notes = { 57, 62, 65, 69 } }, -- Bbmaj7
-  { root = 43, notes = { 53, 58, 62, 65 } }, -- Gm7
-  { root = 45, notes = { 55, 58, 61, 64 } }, -- A7(b9)
+---------------------------------------------------------------- songs
+-- prog: 8 bars of rootless jazz voicings (the bass carries the root; minor = minor third)
+-- ep: electric-piano comping rhythms, as eighth-note positions within the bar
+-- bass / drums: groove names handled in fireStep; lead: "sine" or "vibes"
+local STYLES = {
+  {
+    name = "Lounge in D minor", bpm = 72, beats = 4, swing = 0.30, echo = 0.75,
+    bass = "lounge", drums = "lounge", lead = "sine", epDecay = 1.3,
+    prog = {
+      { root = 38, notes = { 53, 57, 60, 64 } }, -- Dm9
+      { root = 43, notes = { 58, 62, 65, 69 } }, -- Gm9
+      { root = 36, notes = { 52, 55, 57, 62 } }, -- C6/9
+      { root = 45, notes = { 55, 59, 61, 66 } }, -- A13
+      { root = 38, notes = { 53, 57, 60, 64 } }, -- Dm9
+      { root = 46, notes = { 57, 62, 65, 69 } }, -- Bbmaj7
+      { root = 43, notes = { 53, 58, 62, 65 } }, -- Gm7
+      { root = 45, notes = { 55, 58, 61, 64 } }, -- A7(b9)
+    },
+    scale = { 62, 64, 65, 67, 69, 72, 74, 76 }, -- D dorian-pentatonic flavour
+    endings = { 69, 64, 74 },
+    ep = { { 2, 5 }, { 1, 4 }, { 3, 6 }, { 2, 4, 7 }, { 0, 3 }, { 5 }, { 3, 7 } },
+  },
+  {
+    name = "Bossa in F", gain = 0.78, bpm = 118, beats = 4, swing = 0, echo = 0.75,
+    bass = "bossa", drums = "bossa", lead = "vibes", epDecay = 0.7,
+    prog = {
+      { root = 41, notes = { 57, 60, 64, 67 } }, -- Fmaj9
+      { root = 43, notes = { 58, 62, 65, 69 } }, -- Gm9
+      { root = 45, notes = { 60, 64, 67, 71 } }, -- Am9
+      { root = 38, notes = { 54, 57, 60, 63 } }, -- D7(b9)
+      { root = 43, notes = { 58, 62, 65, 69 } }, -- Gm9
+      { root = 36, notes = { 52, 58, 62, 67 } }, -- C9
+      { root = 41, notes = { 53, 57, 60, 64 } }, -- Fmaj7
+      { root = 36, notes = { 53, 58, 62, 67 } }, -- C9sus
+    },
+    scale = { 65, 67, 69, 72, 74, 77, 79, 81 }, -- F major pentatonic
+    endings = { 69, 72, 77 },
+    ep = { { 1, 3, 6 }, { 0, 3, 5 }, { 2, 5 }, { 1, 4, 6 }, { 0, 3, 6 } },
+  },
+  {
+    name = "Waltz in G", gain = 0.77, bpm = 126, beats = 3, swing = 0.28, echo = 1,
+    bass = "waltz", drums = "waltz", lead = "vibes", epDecay = 1.0,
+    prog = {
+      { root = 43, notes = { 54, 57, 59, 62 } }, -- Gmaj9
+      { root = 40, notes = { 55, 59, 62, 66 } }, -- Em9
+      { root = 45, notes = { 55, 59, 60, 64 } }, -- Am9
+      { root = 38, notes = { 54, 59, 60, 64 } }, -- D13
+      { root = 47, notes = { 54, 57, 62, 64 } }, -- Bm11
+      { root = 40, notes = { 56, 59, 62, 65 } }, -- E7(b9)
+      { root = 45, notes = { 55, 60, 64, 67 } }, -- Am7
+      { root = 38, notes = { 55, 60, 62, 64 } }, -- D9sus
+    },
+    scale = { 62, 64, 67, 69, 71, 74, 76, 79 }, -- G major pentatonic
+    endings = { 67, 71, 74 },
+    ep = { { 2, 4 }, { 2, 5 }, { 3 }, { 1, 4 }, { 2, 4, 5 } },
+  },
+  {
+    name = "Easy swing in Bb", gain = 0.86, bpm = 100, beats = 4, swing = 0.36, echo = 0.667,
+    bass = "walk", drums = "swing", lead = "sine", epDecay = 0.9,
+    prog = {
+      { root = 46, notes = { 57, 60, 62, 65 } },               -- Bbmaj9
+      { root = 43, notes = { 53, 56, 59, 62 } },               -- G7(b9)
+      { root = 36, notes = { 51, 55, 58, 62 }, minor = true }, -- Cm9
+      { root = 41, notes = { 51, 55, 57, 62 } },               -- F13
+      { root = 38, notes = { 53, 57, 60, 64 }, minor = true }, -- Dm9
+      { root = 43, notes = { 53, 57, 59, 64 } },               -- G13
+      { root = 36, notes = { 55, 58, 62, 63 }, minor = true }, -- Cm(add9)
+      { root = 41, notes = { 51, 55, 57, 60 } },               -- F9
+    },
+    scale = { 62, 65, 67, 70, 72, 74, 77, 79 }, -- Bb major pentatonic
+    endings = { 70, 74, 65 },
+    ep = { { 0, 3 }, { 1, 4 }, { 3, 6 }, { 2, 7 }, { 5 }, { 3, 7 } },
+  },
 }
-local SCALE = { 62, 64, 65, 67, 69, 72, 74, 76 } -- D dorian-pentatonic flavour for melody
-local EP_PATTERNS = { { 2, 5 }, { 1, 4 }, { 3, 6 }, { 2, 4, 7 }, { 0, 3 }, { 5 }, { 3, 7 } }
+Music.STYLES = STYLES
 
 ---------------------------------------------------------------- synth state
+local style, songIdx, transpose
+local SPB, EIGHTH, SWING, STEPS -- samples per beat / eighth, swing amount, eighths per bar 
+local GAIN -- per-song master level so every song sits at about the same loudness
 local rng
 local voices
 local clock, step, nextStepAt
 local melody -- [absolute step] = { note, len }
+local epPattern
 local wph1, wph2
 local noiseSeed
 local dlL, dlR, dSize, dIdx, fbL, fbR
 local mLpL, mLpR
 
-local function reset()
-  rng = love.math.newRandomGenerator(os.time())
+local function mtof(n) return 440 * 2 ^ ((n + transpose - 69) / 12) end
+
+local function reset(idx, shift)
+  songIdx = idx or 1
+  style = STYLES[songIdx]
+  transpose = shift or 0
+  SPB = RATE * 60 / style.bpm
+  EIGHTH = SPB / 2
+  SWING = style.swing
+  STEPS = style.beats * 2
+  GAIN = 1.5 * (style.gain or 1)
+  rng = love.math.newRandomGenerator(os.time() + songIdx)
   voices = {}
   clock, step, nextStepAt = 0, 0, 0
   melody = {}
+  epPattern = nil
   wph1, wph2 = 0, 0
   noiseSeed = 12345
-  dSize = floor(SPB * 0.75) -- dotted-eighth ping-pong echo
+  dSize = floor(SPB * style.echo) -- ping-pong echo
   dlL, dlR = {}, {}
   for i = 0, dSize - 1 do dlL[i], dlR[i] = 0, 0 end
   dIdx, fbL, fbR = 0, 0, 0
@@ -94,13 +166,14 @@ local function jitter() return floor(rng:random() * 0.012 * RATE) end -- up to 1
 
 ---------------------------------------------------------------- composition
 local function makeMotif(startIdx)
-  -- one bar (8 eighths) of melody: list of { pos, scaleIdx, len }
+  -- one bar of melody: list of { pos, scaleIdx, len }
+  local scale = style.scale
   local m, pos, idx = {}, 0, startIdx
-  while pos < 8 do
+  while pos < STEPS do
     if rng:random() < 0.55 then
       local len = ({ 1, 1, 2, 2, 3 })[rng:random(5)]
       m[#m + 1] = { pos = pos, idx = idx, len = len }
-      idx = math.max(1, math.min(#SCALE, idx + ({ -2, -1, -1, 1, 1, 2 })[rng:random(6)]))
+      idx = math.max(1, math.min(#scale, idx + ({ -2, -1, -1, 1, 1, 2 })[rng:random(6)]))
       pos = pos + len
     else
       pos = pos + 1
@@ -110,9 +183,10 @@ local function makeMotif(startIdx)
 end
 
 local function writeMotif(m, barStep, shift)
+  local scale = style.scale
   for _, n in ipairs(m) do
-    local idx = math.max(1, math.min(#SCALE, n.idx + shift))
-    melody[barStep + n.pos] = { SCALE[idx], n.len }
+    local idx = math.max(1, math.min(#scale, n.idx + shift))
+    melody[barStep + n.pos] = { scale[idx], n.len }
   end
 end
 
@@ -120,15 +194,84 @@ end
 local function composePhrase(firstStep)
   local a = makeMotif(rng:random(3, 6))
   writeMotif(a, firstStep, 0)
-  writeMotif(a, firstStep + 8, ({ -1, 1, 2 })[rng:random(3)])
-  writeMotif(makeMotif(rng:random(2, 7)), firstStep + 16, 0)
-  melody[firstStep + 24 + rng:random(0, 1)] = { ({ 69, 64, 74 })[rng:random(3)], 5 }
+  writeMotif(a, firstStep + STEPS, ({ -1, 1, 2 })[rng:random(3)])
+  writeMotif(makeMotif(rng:random(2, 7)), firstStep + 2 * STEPS, 0)
+  local endings = style.endings
+  melody[firstStep + 3 * STEPS + rng:random(0, 1)] = { endings[rng:random(#endings)], 5 }
 end
 
+local function bassNote(note, amp, beats)
+  add({ kind = 3, inc = mtof(note) / RATE, ph = 0, amp = amp, len = floor(SPB * beats), delay = jitter() })
+end
+
+local BASS = {
+  lounge = function(pos, chord, nextRoot)
+    if pos == 0 then bassNote(chord.root, 0.30, 2.3)
+    elseif pos == 5 and rng:random() < 0.7 then bassNote(chord.root + 7, 0.22, 0.7)
+    elseif pos == 7 and rng:random() < 0.4 then
+      bassNote(nextRoot + (rng:random() < 0.5 and -1 or 1), 0.18, 0.4)
+    end
+  end,
+  bossa = function(pos, chord) -- root ... fifth, fifth ... root
+    if pos == 0 then bassNote(chord.root, 0.30, 1.4)
+    elseif pos == 3 then bassNote(chord.root + 7, 0.20, 0.45)
+    elseif pos == 4 then bassNote(chord.root + 7, 0.24, 1.4)
+    elseif pos == 7 then bassNote(chord.root, 0.18, 0.45)
+    end
+  end,
+  waltz = function(pos, chord, nextRoot)
+    if pos == 0 then bassNote(chord.root, 0.30, 1.8)
+    elseif pos == 4 and rng:random() < 0.75 then bassNote(chord.root + 7, 0.21, 0.9)
+    elseif pos == 5 and rng:random() < 0.25 then bassNote(nextRoot - 1, 0.16, 0.4)
+    end
+  end,
+  walk = function(pos, chord, nextRoot) -- a quiet walking line in quarter notes
+    if pos == 0 then bassNote(chord.root, 0.27, 0.9)
+    elseif pos == 2 then
+      local third = chord.minor and 3 or 4
+      bassNote(chord.root + (rng:random() < 0.6 and third or 2), 0.21, 0.9)
+    elseif pos == 4 then bassNote(chord.root + (rng:random() < 0.7 and 7 or 5), 0.22, 0.9)
+    elseif pos == 6 then bassNote(nextRoot + (rng:random() < 0.5 and -1 or 1), 0.19, 0.9)
+    end
+  end,
+}
+
+local function kick(amp) add({ kind = 5, ph = 0, amp = amp, delay = jitter() }) end
+local function rim(amp) add({ kind = 7, amp = amp, pan = -0.2, lp = 0, hp = 0, prev = 0, ph = 0, delay = jitter() }) end
+local function hat(amp) add({ kind = 6, amp = amp, pan = 0.35, hp = 0, prev = 0, delay = jitter() }) end
+
+local DRUMS = {
+  lounge = function(pos, bar, kickOn) -- soft and swung
+    if kickOn and (pos == 0 or (pos == 5 and rng:random() < 0.6) or (pos == 3 and rng:random() < 0.3)) then
+      kick(pos == 0 and 0.42 or 0.28)
+    end
+    if pos == 2 or pos == 6 then rim(0.055) end
+    hat((pos % 2 == 0) and 0.030 or 0.020)
+  end,
+  bossa = function(pos, bar, kickOn) -- cross-stick clave over a shaker
+    if kickOn and (pos == 0 or pos == 4) then kick(pos == 0 and 0.34 or 0.26)
+    elseif kickOn and (pos == 3 or pos == 7) and rng:random() < 0.5 then kick(0.16) end
+    local clave = (bar % 2 == 0) and { [0] = true, [3] = true, [6] = true } or { [2] = true, [4] = true }
+    if clave[pos] then rim(0.05) end
+    hat((pos % 2 == 0) and 0.022 or 0.016)
+  end,
+  waltz = function(pos, bar, kickOn) -- boom, tick, tick
+    if kickOn and pos == 0 then kick(0.34) end
+    if pos == 2 or pos == 4 then rim(0.042) end
+    hat((pos % 2 == 0) and 0.026 or 0.016)
+  end,
+  swing = function(pos, bar, kickOn) -- ride "ding, ding-a ding", feathered kick
+    if kickOn and (pos == 0 or pos == 4) then kick(pos == 0 and 0.24 or 0.18) end
+    if pos == 2 or pos == 6 then rim(0.040) end
+    if pos % 2 == 0 then hat(0.032) elseif pos == 3 or pos == 7 then hat(0.020) end
+  end,
+}
+
 local function fireStep(k)
-  local bar, pos = floor(k / 8), k % 8
+  local bar, pos = floor(k / STEPS), k % STEPS
   local cyc = bar % 32 -- 32-bar arrangement
-  local chord = PROG[bar % 8 + 1]
+  local prog = style.prog
+  local chord = prog[bar % #prog + 1]
   local drums = cyc >= 8 and cyc < 28
   local kickOn = drums and cyc < 24
   local melodic = (cyc >= 12 and cyc < 16) or (cyc >= 20 and cyc < 24) or cyc >= 28
@@ -143,53 +286,39 @@ local function fireStep(k)
           att = 1 / (0.9 * RATE), relMul = exp(-1 / (0.7 * RATE)), lp = 0, delay = j * 40 })
       end
     end
-    -- bass root
-    add({ kind = 3, inc = mtof(chord.root) / RATE, ph = 0, amp = 0.30, len = floor(SPB * 2.3),
-      delay = jitter() })
     -- choose this bar's electric piano rhythm
-    Music.epPattern = EP_PATTERNS[rng:random(#EP_PATTERNS)]
+    epPattern = style.ep[rng:random(#style.ep)]
     if melodic and (cyc % 4 == 0) then composePhrase(k) end
   end
 
-  -- bass movement
-  if pos == 5 and rng:random() < 0.7 then
-    add({ kind = 3, inc = mtof(chord.root + 7) / RATE, ph = 0, amp = 0.22, len = floor(SPB * 0.7), delay = jitter() })
-  elseif pos == 7 and rng:random() < 0.4 then
-    local nextRoot = PROG[(bar + 1) % 8 + 1].root
-    local approach = nextRoot + (rng:random() < 0.5 and -1 or 1)
-    add({ kind = 3, inc = mtof(approach) / RATE, ph = 0, amp = 0.18, len = floor(SPB * 0.4), delay = jitter() })
-  end
+  BASS[style.bass](pos, chord, prog[(bar + 1) % #prog + 1].root)
 
   -- electric piano comping (sparser in the intro)
-  for _, p in ipairs(Music.epPattern or {}) do
+  for _, p in ipairs(epPattern or {}) do
     if p == pos and (cyc >= 4 or rng:random() < 0.5) then
       local vel = 0.06 + rng:random() * 0.05
       local strum = jitter()
       for j, n in ipairs(chord.notes) do
         add({ kind = 2, inc = mtof(n + 12) / RATE, pc = 0, pm = 0, amp = vel, env = 0,
-          decMul = exp(-1 / (1.3 * RATE)), idx = 1.6, idxMul = exp(-1 / (0.18 * RATE)),
+          decMul = exp(-1 / (style.epDecay * RATE)), idx = 1.6, idxMul = exp(-1 / (0.18 * RATE)),
           pan = (j - 2.5) * 0.25, delay = strum + j * 70 })
       end
     end
   end
 
-  -- drums: soft and swung
-  if drums then
-    if kickOn and (pos == 0 or (pos == 5 and rng:random() < 0.6) or (pos == 3 and rng:random() < 0.3)) then
-      add({ kind = 5, ph = 0, amp = pos == 0 and 0.42 or 0.28, delay = jitter() })
-    end
-    if pos == 2 or pos == 6 then
-      add({ kind = 7, amp = 0.055, pan = -0.2, lp = 0, hp = 0, prev = 0, ph = 0, delay = jitter() })
-    end
-    add({ kind = 6, amp = (pos % 2 == 0) and 0.030 or 0.020, pan = 0.35, hp = 0, prev = 0, delay = jitter() })
-  end
+  if drums then DRUMS[style.drums](pos, bar, kickOn) end
 
   -- melody
   local m = melody[k]
   if m then
     melody[k] = nil
-    add({ kind = 4, inc = mtof(m[1]) / RATE, ph = 0, amp = 0.13, len = floor(m[2] * EIGHTH * 0.92),
-      pan = 0.1, delay = jitter() })
+    if style.lead == "vibes" then
+      add({ kind = 4, vibes = true, inc = mtof(m[1]) / RATE, ph = 0, amp = 0.15,
+        decMul = exp(-1 / ((0.45 + 0.25 * m[2]) * RATE)), pan = 0.15, delay = jitter() })
+    else
+      add({ kind = 4, inc = mtof(m[1]) / RATE, ph = 0, amp = 0.13, len = floor(m[2] * EIGHTH * 0.92),
+        pan = 0.1, delay = jitter() })
+    end
   end
 end
 
@@ -254,6 +383,17 @@ local function render(n, out)
           local p2 = ph * 2; if p2 >= 1 then p2 = p2 - 1 end
           s = (tab(SIN, ph) + 0.22 * tab(SIN, p2)) * env * v.amp
           dead = age > v.len and env < 1e-3
+        elseif kind == 4 and v.vibes then -- vibraphone: struck, decaying, with tremolo
+          local a = min(1, age / 90)
+          local env = (v.env == 0 and 1 or v.env) * v.decMul
+          v.env = env
+          local trem = 1 - 0.22 * (0.5 + 0.5 * tab(SIN, (age / RATE * 5.5) % 1))
+          local ph = v.ph + v.inc * wob; if ph >= 1 then ph = ph - 1 end
+          v.ph = ph
+          local p4 = ph * 4; p4 = p4 - floor(p4)
+          s = (tab(SIN, ph) + 0.06 * tab(SIN, p4) * env) * env * a * trem * v.amp
+          dead = env < 1e-3
+          send = send + s * 0.5
         elseif kind == 4 then -- lead
           local env
           if age < 1800 then env = age / 1800
@@ -315,8 +455,8 @@ local function render(n, out)
     -- master: gentle low-pass and soft saturation for warmth
     mLpL = mLpL + (L - mLpL) * 0.45
     mLpR = mLpR + (R - mLpR) * 0.45
-    local oL = mLpL * 1.5; oL = oL / (1 + abs(oL))
-    local oR = mLpR * 1.5; oR = oR / (1 + abs(oR))
+    local oL = mLpL * GAIN; oL = oL / (1 + abs(oL))
+    local oR = mLpR * GAIN; oR = oR / (1 + abs(oR))
     out(i, oL, oR)
     clock = clock + 1
   end
@@ -325,6 +465,7 @@ end
 ---------------------------------------------------------------- playback
 local source, sd, ptr
 local volume, target = 0, 0
+local pending -- { idx, shift }: next song, started once the current one has faded out
 Music.enabled = true
 Music.volume = 1 -- master music level, set from Options
 
@@ -357,6 +498,25 @@ function Music.load()
   end
 end
 
+-- Pick a different song at random (and a slightly different key) for a new match.
+-- If music is playing, the current song fades out first.
+function Music.newSong()
+  local idx = songIdx
+  if #STYLES > 1 then
+    repeat idx = love.math.random(#STYLES) until idx ~= songIdx
+  end
+  local shift = love.math.random(-2, 2)
+  if source and volume > 0 then
+    pending = { idx, shift }
+  else
+    pending = nil
+    reset(idx, shift)
+    if source then source:stop() end
+  end
+end
+
+function Music.songName() return style and style.name end
+
 -- fade the music in (true) or out (false)
 function Music.setPlaying(on) target = on and 1 or 0 end
 
@@ -368,12 +528,17 @@ end
 -- `muted`: global sound mute (sound effects key)
 function Music.update(dt, muted)
   if not source then return end
-  local goal = (Music.enabled and not muted and Music.volume > 0) and target or 0
-  local rate = goal > volume and 0.5 or 1.2 -- slow fade in, quicker fade out
+  local goal = (Music.enabled and not muted and Music.volume > 0 and not pending) and target or 0
+  local rate = goal > volume and 0.5 or (pending and 1.6 or 1.2) -- slow fade in, quicker fade out
   if volume < goal then volume = math.min(goal, volume + dt * rate)
   elseif volume > goal then volume = math.max(goal, volume - dt * rate) end
 
   if volume <= 0 then
+    if pending then
+      source:stop() -- drops the old song's queued audio
+      reset(pending[1], pending[2])
+      pending = nil
+    end
     if source:isPlaying() then source:pause() end
     return
   end
@@ -386,8 +551,9 @@ function Music.update(dt, muted)
 end
 
 -- Dev: render `seconds` of music offline into a WAV in the save folder; returns stats.
-function Music.renderWav(name, seconds)
-  reset()
+function Music.renderWav(name, seconds, idx)
+  local keepIdx, keepShift = songIdx, transpose
+  reset(idx)
   local n = floor(seconds * RATE)
   local data = love.sound.newSoundData(n, RATE, 16, 2)
   local peak, sum = 0, 0
@@ -406,7 +572,7 @@ function Music.renderWav(name, seconds)
   local hdr = "RIFF" .. u32(36 + bytes) .. "WAVEfmt " .. u32(16) .. u16(1) .. u16(2) .. u32(RATE) ..
     u32(RATE * 4) .. u16(4) .. u16(16) .. "data" .. u32(bytes)
   love.filesystem.write(name, hdr .. data:getString())
-  reset()
+  reset(keepIdx, keepShift)
   return { renderSeconds = secs, peak = peak, rms = math.sqrt(sum / n) }
 end
 

@@ -93,6 +93,13 @@ lose one, and comment now and then.
   tracking, and it switches to a fast exact solver while cards are still left in the deck.
   It also weights each guessed hand by how well it fits the way you've actually played.
 
+## Music
+The background music is a small book of original "elevator music" songs, synthesized live
+while you play: a D minor lounge loop (also the main-menu theme), a bossa nova in F, a jazz
+waltz in G and an easy swing in Bb with a walking bass. Every new match, including Play
+again, fades into a different song chosen at random, in a slightly different key. The
+melodies are improvised as the song plays, so no two plays are quite the same.
+
 ## Developer flags
 Requires LÖVE 11.x (developed and tested with 11.5).
 
@@ -101,7 +108,7 @@ Requires LÖVE 11.x (developed and tested with 11.5).
                                  one matchup; each deal is played twice with seats swapped
     lovec . --shots              screenshots of gallery/menu/options/table into the save folder
                                  (all screenshot flags ignore the saved window size)
-    lovec . --musicwav[=SECS]    renders the background music to music.wav in the save folder
+    lovec . --musicwav[=SECS[,N]] renders each song (or just song N) to musicN.wav in the save folder
     lovec . --autoplay[=insane]  plays a full game hands-off (vs Hard, or the given level)
     lovec . --test --match4=hard,medium --deals=20
                                  2 vs 2 team matchup; each deal is played twice with teams swapped

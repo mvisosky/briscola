@@ -86,12 +86,19 @@ function love.load(args)
       }
       shots = 1
     end
-    local wavSecs = a:match("^%-%-musicwav=?(%d*)$")
+    local wavSecs, wavSong = a:match("^%-%-musicwav=?(%d*),?(%d*)$")
     if wavSecs then
-      -- dev: render the music offline to music.wav in the save folder, print stats, quit
-      local stats = require("src.music").renderWav("music.wav", tonumber(wavSecs) or 107)
-      print(string.format("rendered in %.2fs  peak %.3f  rms %.3f  -> %s/music.wav",
-        stats.renderSeconds, stats.peak, stats.rms, love.filesystem.getSaveDirectory()))
+      -- dev: render each song (or just song N) offline to musicN.wav in the save folder, print stats, quit
+      local M = require("src.music")
+      local songs = {}
+      if wavSong ~= "" then songs[1] = math.max(1, math.min(#M.STYLES, tonumber(wavSong)))
+      else for i = 1, #M.STYLES do songs[i] = i end end
+      for _, i in ipairs(songs) do
+        local name = "music" .. i .. ".wav"
+        local stats = M.renderWav(name, tonumber(wavSecs) or 107, i)
+        print(string.format("%-18s rendered in %.2fs  peak %.3f  rms %.3f  -> %s/%s", M.STYLES[i].name,
+          stats.renderSeconds, stats.peak, stats.rms, love.filesystem.getSaveDirectory(), name))
+      end
       love.event.quit()
       return
     end

@@ -418,6 +418,7 @@ local function chooseTalk(k)
 end
 
 function Play.enter(level, n)
+  Music.newSong() -- a different tune for every match
   Music.setPlaying(true)
   n = (n == 4) and 4 or 2
   S = {

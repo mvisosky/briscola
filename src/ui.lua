@@ -108,7 +108,17 @@ function Button:draw()
   local size = self.opts.size or 26
   local th = UI.textHeight(size)
   local subSize = 15
-  if self.opts.sub then
+  if self.opts.icon then
+    -- icon on the left (e.g. a portrait), then title / subtitle / small note
+    local iw = self.opts.iconW or ht
+    self.opts.icon(x + 12 + iw / 2, y + ht / 2, iw)
+    local tx, tw = x + iw + 20, w - iw - 28
+    local sh, nh = UI.textHeight(15), UI.textHeight(12)
+    local top = y + (ht - th - sh - nh) / 2
+    UI.text(self.label, tx, top, size, UI.CREAM, "left", tw, true)
+    if self.opts.sub then UI.text(self.opts.sub, tx, top + th, 15, UI.GOLD, "left", tw) end
+    if self.opts.note then UI.text(self.opts.note, tx, top + th + sh, 12, { 0.95, 0.85, 0.65, 0.85 }, "left", tw) end
+  elseif self.opts.sub then
     local sh = UI.textHeight(subSize)
     local top = y + (ht - th - sh) / 2
     UI.text(self.label, x, top, size, UI.CREAM, "center", w, true)

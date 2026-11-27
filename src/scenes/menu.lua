@@ -4,16 +4,11 @@ local Art = require "src.art"
 local UI = require "src.ui"
 local Stats = require "src.stats"
 local Music = require "src.music"
+local Portrait = require "src.portrait"
 
 local Menu = {}
 local buttons, showRules, closeButton, t
-
-local DESCR = {
-  easy = "Plays mostly at random",
-  medium = "Plays solid, sensible cards",
-  hard = "Counts cards and thinks ahead",
-  insane = "Reads your play, thinks deeper",
-}
+local portraits = {}
 
 local RULES = {
   "Briscola uses a 40-card Italian deck in four suits: Coppe (cups), Denari (coins), Spade (swords) and Bastoni (clubs).",
@@ -31,13 +26,16 @@ function Menu.enter()
   Music.setPlaying(true)
   t = 0
   showRules = false
-  local bw, bh, gap = 255, 84, 20
+  local bw, bh, gap = 262, 96, 14
   local x0 = 640 - (bw * 4 + gap * 3) / 2
   local colors = { { 0.16, 0.38, 0.20 }, { 0.55, 0.38, 0.06 }, { 0.45, 0.07, 0.10 }, { 0.30, 0.08, 0.36 } }
   buttons = {}
   for i, lvl in ipairs({ "easy", "medium", "hard", "insane" }) do
-    buttons[#buttons + 1] = UI.button(({ "Easy", "Medium", "Hard", "Insane" })[i], x0 + (i - 1) * (bw + gap), 470, bw, bh,
-      function() start(lvl) end, { sub = DESCR[lvl], size = 30, color = colors[i] })
+    local who = Portrait.new(lvl)
+    portraits[lvl] = who
+    buttons[#buttons + 1] = UI.button(({ "Easy", "Medium", "Hard", "Insane" })[i], x0 + (i - 1) * (bw + gap), 462, bw, bh,
+      function() start(lvl) end, { sub = who:name(), note = who.char.blurb, size = 26, color = colors[i],
+        iconW = 62, icon = function(cx, cy, w) who:draw(cx, cy + 3, w) end })
     buttons[#buttons].level = lvl
   end
   buttons[#buttons + 1] = UI.button("How to play", 640 - 230, 640, 220, 52, function() showRules = true end, { size = 22, color = { 0.12, 0.22, 0.30 } })
@@ -49,6 +47,14 @@ function Menu.update(dt)
   t = t + dt
   if showRules then closeButton:update(dt) return end
   for _, b in ipairs(buttons) do b:update(dt) end
+  -- each opponent idles and blinks; the one you hover over smiles back
+  for _, b in ipairs(buttons) do
+    local who = b.level and portraits[b.level]
+    if who then
+      who:setBase(b.hover > 0.5 and "pleased" or "neutral")
+      who:update(dt)
+    end
+  end
 end
 
 function Menu.draw()

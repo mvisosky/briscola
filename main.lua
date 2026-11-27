@@ -76,6 +76,7 @@ function love.load(args)
   Stats.load()
   Sfx.load()
   Music.load()
+  require("src.portrait").loadSettings()
   SwitchScene("menu")
 end
 
@@ -100,7 +101,7 @@ function love.update(dt)
 end
 
 local function drawGallery()
-  lg.setColor(0, 0, 0, 0.85)
+  lg.setColor(0.02, 0.09, 0.05, 0.98)
   lg.rectangle("fill", 0, 0, UI.VW, UI.VH)
   local w = 104
   local h = w * Art.H / Art.W

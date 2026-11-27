@@ -4,9 +4,10 @@ local Art = require "src.art"
 local UI = require "src.ui"
 local AI = require "src.ai"
 local Stats = require "src.stats"
+local Portrait = require "src.portrait"
 
 local Result = {}
-local game, level, buttons, t, counting
+local game, level, buttons, t, counting, opp
 
 local function countingCards(list)
   local r = {}
@@ -18,17 +19,21 @@ local function countingCards(list)
   return r
 end
 
-function Result.enter(g, lvl)
+function Result.enter(g, lvl, portrait)
   game, level, t = g, lvl, 0
+  opp = portrait or Portrait.new(lvl)
+  local r = g:result()
+  if r == 2 then opp:event("gameWon") elseif r == 1 then opp:event("gameLost") else opp:setBase("neutral") end
   counting = { countingCards(g.captured[1]), countingCards(g.captured[2]) }
   buttons = {
-    UI.button("Play again", 640 - 250, 700, 230, 60, function() SwitchScene("play", level) end, { size = 24, color = { 0.16, 0.38, 0.20 } }),
-    UI.button("Main menu", 640 + 20, 700, 230, 60, function() SwitchScene("menu") end, { size = 24 }),
+    UI.button("Play again", 640 - 250, 708, 230, 56, function() SwitchScene("play", level) end, { size = 24, color = { 0.16, 0.38, 0.20 } }),
+    UI.button("Main menu", 640 + 20, 708, 230, 56, function() SwitchScene("menu") end, { size = 24 }),
   }
 end
 
 function Result.update(dt)
   t = t + dt
+  opp:update(dt)
   if AUTOPLAY and t > 2 and not Result.shot then
     Result.shot = true
     lg.captureScreenshot("result.png")
@@ -42,11 +47,11 @@ function Result.draw()
   local r = game:result()
   local title, color
   if r == 1 then title, color = "You win!", { 0.65, 1, 0.6, 1 }
-  elseif r == 2 then title, color = "The computer wins", { 1, 0.6, 0.5, 1 }
+  elseif r == 2 then title, color = opp:name() .. " wins", { 1, 0.6, 0.5, 1 }
   else title, color = "A draw — 60 each", UI.GOLD end
   local pop = math.min(1, t * 3)
   UI.ctext(title, 640, 30 + (1 - pop) * 20, 64, { color[1], color[2], color[3], pop }, true)
-  UI.ctext(string.format("You  %d   —   %d  Computer", game.scores[1], game.scores[2]), 640, 112, 34, UI.CREAM, true)
+  UI.ctext(string.format("You  %d   —   %d  %s", game.scores[1], game.scores[2], opp:name()), 640, 112, 34, UI.CREAM, true)
   local info = AI.LABELS[level] .. " difficulty   ·   " .. Stats.line(level)
   local unplayed = #game.deck + #game.hands[1] + #game.hands[2]
   if unplayed > 0 then
@@ -54,7 +59,7 @@ function Result.draw()
   end
   UI.ctext(info, 640, 158, 16, UI.DIM)
 
-  local rows = { { "Your counting cards", 1, 300 }, { "Computer's counting cards", 2, 530 } }
+  local rows = { { "Your counting cards", 1, 330 }, { opp:name() .. "'s counting cards", 2, 555 } }
   for _, row in ipairs(rows) do
     local label, p, y = row[1], row[2], row[3]
     local cards = counting[p]
@@ -74,6 +79,11 @@ function Result.draw()
       end
     end
   end
+
+  -- the opponent, with their final expression and parting words
+  opp:draw(130, 92, 96)
+  opp:drawPlaque(130, 92, 96)
+  opp:drawBubble(62, 194, 130, 184)
 
   for _, b in ipairs(buttons) do b:draw() end
 end

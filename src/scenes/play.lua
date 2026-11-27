@@ -9,6 +9,7 @@ local Tween = require "src.tween"
 local Stats = require "src.stats"
 local Sfx = require "src.sfx"
 local Music = require "src.music"
+local Portrait = require "src.portrait"
 
 local Play = {}
 
@@ -21,6 +22,7 @@ local DECK_X, DECK_Y = 190, 400
 local TRUMP_X = DECK_X + 62
 local TRICK_POS = { { x = 572, y = 405, r = -0.06 }, { x = 708, y = 395, r = 0.08 } }
 local PILE = { { x = 1120, y = 610 }, { x = 1120, y = 190 } }
+local PORTRAIT_X, PORTRAIT_Y, PORTRAIT_W = 958, 100, 114
 local AI_MIN_THINK = { easy = 0.55, medium = 0.7, hard = 0.8, insane = 0.3 }
 
 local nextDealer = CPU -- the human leads the first game
@@ -182,6 +184,7 @@ local function flow()
   wait(0.55)
   S.trumpShown = true
   toast("Briscola: " .. C.SUITS[g.trumpSuit], 640, 400, UI.GOLD)
+  S.opp:event("start")
   wait(0.6)
 
   while not g:isOver() do
@@ -190,13 +193,15 @@ local function flow()
       local p = g.turn
       local leading = #g.table == 0
       if p == HUMAN then
-        S.status = leading and "Your lead — choose a card" or "Your turn — answer the computer's card"
+        S.status = leading and "Your lead — choose a card" or ("Your turn — answer " .. S.oppName .. "'s card")
         playCard(p, humanChoose())
       else
-        S.status = "Computer is thinking..."
+        S.status = S.oppName .. " is thinking..."
         S.thinking = true
+        S.opp:setBase("thinking")
         local i = aiChoose()
         S.thinking = false
+        S.opp:setBase("neutral")
         playCard(p, i)
       end
     end
@@ -204,13 +209,28 @@ local function flow()
     S.status = ""
     wait(0.45)
     local trickCards = { g.table[1].c, g.table[2].c }
+    local played = {}
+    for _, e in ipairs(g.table) do played[e.p] = e.c end
     local winnerCard = g.table[1].c
     if g:trickWinner() ~= g.table[1].p then winnerCard = g.table[2].c end
     local w, pts = g:resolve()
     S.highlight = winnerCard
+    -- the opponent's running mood follows the score and recent momentum (public info only)
+    S.opp:trick(w == CPU and pts or -pts, g.scores[CPU] - g.scores[HUMAN])
+    -- the opponent reacts to big tricks, and gloats when trumping one of your 10s or 11s
+    if w == CPU then
+      local cc, hc = played[CPU], played[HUMAN]
+      if C.suit(cc) == g.trumpSuit and C.suit(hc) ~= g.trumpSuit and C.points(hc) >= 10 then
+        S.opp:event("briscola")
+      elseif pts >= 10 then
+        S.opp:event("bigWin")
+      end
+    elseif pts >= 10 then
+      S.opp:event("bigLoss")
+    end
     local msg
     if w == HUMAN then msg = pts > 0 and ("You take the trick  +" .. pts) or "You take the trick"
-    else msg = pts > 0 and ("Computer takes the trick  +" .. pts) or "Computer takes the trick" end
+    else msg = pts > 0 and (S.oppName .. " takes the trick  +" .. pts) or (S.oppName .. " takes the trick") end
     toast(msg, 640, 290, w == HUMAN and { 0.6, 1, 0.6, 1 } or { 1, 0.65, 0.55, 1 })
     wait(0.9)
     S.highlight = nil
@@ -228,6 +248,7 @@ local function flow()
     if not S.decided and (g.scores[HUMAN] > 60 or g.scores[CPU] > 60) and not g:isOver() then
       S.decided = true
       S.status = ""
+      S.opp:event(g.scores[CPU] > 60 and "gameWon" or "gameLost")
       if askEndEarly() == "end" then break end
     end
     -- draw
@@ -249,7 +270,7 @@ local function flow()
   local r = g:result()
   local outcome = r == HUMAN and "w" or (r == CPU and "l" or "d")
   if not AUTOPLAY then Stats.record(S.level, outcome) end
-  SwitchScene("result", g, S.level)
+  SwitchScene("result", g, S.level, S.opp)
 end
 
 ---------------------------------------------------------------- scene API
@@ -266,6 +287,8 @@ function Play.enter(level)
     paused = false,
     hoverIndex = nil,
   }
+  S.opp = Portrait.new(S.level)
+  S.oppName = S.opp:name()
   S.game = Game.new(os.time() + love.math.random(1, 1e6), nextDealer)
   nextDealer = 3 - nextDealer
   S.flow = coroutine.create(flow)
@@ -293,10 +316,10 @@ local function drawPrompt()
   if p.winner == HUMAN then
     title, color = "You've reached 61 — the game is yours!", { 0.65, 1, 0.6, 1 }
   else
-    title, color = "The computer has reached 61 and wins", { 1, 0.65, 0.55, 1 }
+    title, color = S.oppName .. " has reached 61 and wins", { 1, 0.65, 0.55, 1 }
   end
   UI.ctext(title, 640, 272, 28, color, true)
-  UI.ctext(string.format("You  %d   —   %d  Computer", S.game.scores[HUMAN], S.game.scores[CPU]), 640, 324, 24, UI.CREAM)
+  UI.ctext(string.format("You  %d   —   %d  %s", S.game.scores[HUMAN], S.game.scores[CPU], S.oppName), 640, 324, 24, UI.CREAM)
   UI.ctext("End the game now, or play out the remaining cards for the final score?", 640, 376, 17, UI.DIM)
   for _, b in ipairs(S.promptButtons) do b:draw() end
   UI.ctext("Enter: end now   ·   P: play it out", 640, 506, 13, { 1, 1, 1, 0.45 })
@@ -321,6 +344,7 @@ function Play.update(dt)
     for _, b in ipairs(S.pauseButtons) do b:update(dt) end
     return
   end
+  S.opp:update(dt)
   S.menuButton:update(dt)
   if S.prompt then
     S.prompt.t = S.prompt.t + dt
@@ -423,9 +447,9 @@ local function drawHud()
   UI.text(C.SUITS[g.trumpSuit], 84, 48, 26, UI.CREAM, nil, nil, true)
   UI.text(C.SUIT_EN[g.trumpSuit], 86, 80, 15, UI.DIM)
 
-  -- opponent label
-  UI.text("Computer", 1040 - 140, 30, 22, UI.CREAM, "left", nil, true)
-  UI.text(AI.LABELS[S.level] .. " difficulty", 1040 - 140, 58, 15, UI.DIM)
+  -- opponent portrait and name plaque
+  S.opp:draw(PORTRAIT_X, PORTRAIT_Y, PORTRAIT_W)
+  S.opp:drawPlaque(PORTRAIT_X, PORTRAIT_Y, PORTRAIT_W, AI.LABELS[S.level] .. " difficulty")
 
   -- capture piles
   for p = 1, 2 do
@@ -437,7 +461,7 @@ local function drawHud()
       lg.rectangle("line", px - CW / 2, py - CH / 2, CW, CH, 10, 10)
       lg.setLineWidth(1)
     end
-    local label = p == HUMAN and "Your tricks" or "Computer's tricks"
+    local label = p == HUMAN and "Your tricks" or (S.oppName .. "'s tricks")
     local ty = p == HUMAN and (py - CH / 2 - 52) or (py + CH / 2 + 14)
     UI.ctext(label, px, ty, 16, UI.DIM, true)
     UI.ctext(S.shownScores[p] .. " pts", px, ty + 18, 22, UI.GOLD, true)
@@ -465,7 +489,7 @@ function Play.draw()
     local text = S.status
     if S.thinking then
       local dots = math.floor(love.timer.getTime() * 3) % 4
-      text = "Computer is thinking" .. string.rep(".", dots)
+      text = S.oppName .. " is thinking" .. string.rep(".", dots)
     end
     local w = math.max(320, UI.textWidth(text, 20) + 40)
     UI.panel(640 - w / 2, 500, w, 38, 0.6)
@@ -473,8 +497,13 @@ function Play.draw()
   end
   if S.awaiting then
     UI.ctext("Click a card or press 1–3   ·   hold Space to speed up   ·   M " ..
-      (Sfx.muted and "unmutes" or "mutes") .. " sound   ·   N music", 640, 776, 14, { 1, 1, 1, 0.45 })
+      (Sfx.muted and "unmutes" or "mutes") .. " sound   ·   N music   ·   Q quips " ..
+      (Portrait.quips and "off" or "on"), 640, 776, 14, { 1, 1, 1, 0.45 })
   end
+
+  -- opponent's speech bubble, below the name plaque
+  S.opp:drawBubble(PORTRAIT_X + 80, PORTRAIT_Y + PORTRAIT_W * 7 / 12 + 54,
+    PORTRAIT_X, PORTRAIT_Y + PORTRAIT_W * 7 / 12 + 46, true)
 
   -- toasts
   for _, t in ipairs(S.toasts) do
@@ -520,6 +549,11 @@ function Play.keypressed(key)
   if S.prompt then
     if key == "return" or key == "kpenter" then S.promptChoice = "end"
     elseif key == "p" then S.promptChoice = "continue" end
+    return
+  end
+  if key == "q" then
+    Portrait.toggleQuips()
+    if not Portrait.quips then S.opp.bubble = nil end
     return
   end
   local n = tonumber(key)

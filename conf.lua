@@ -5,7 +5,7 @@ end
 
 function love.conf(t)
   t.identity = "briscola"
-  t.version = "11.4"
+  t.version = "11.5"
   t.console = false
   if TEST then
     t.window = false

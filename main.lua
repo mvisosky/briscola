@@ -17,6 +17,7 @@ local Stats = require "src.stats"
 local Sfx = require "src.sfx"
 local Music = require "src.music"
 local C = require "src.cards"
+local Options = require "src.options"
 
 local scenes = {
   menu = require "src.scenes.menu",
@@ -39,8 +40,11 @@ local shotPlan = {
   { t = 1.0, shot = "gallery.png" },
   { t = 1.2, f = function() gallery = false end },
   { t = 1.8, shot = "menu.png" },
-  { t = 2.0, f = function() SwitchScene("play", "hard") end },
-  { t = 8.0, shot = "play.png" },
+  { t = 1.9, f = function() Options.show() end },
+  { t = 2.2, shot = "options.png" },
+  { t = 2.3, f = function() Options.open = false end }, -- close without saving settings
+  { t = 2.4, f = function() SwitchScene("play", "hard") end },
+  { t = 8.4, shot = "play.png" },
   { t = 7.0, f = function() love.event.quit() end },
 }
 
@@ -105,12 +109,15 @@ function love.load(args)
   end
   lg.setDefaultFilter("linear", "linear")
   love.math.setRandomSeed(os.time())
+  Options.load()
+  if not shots then Options.applyWindow() end -- dev screenshots keep the default size
   UI.resize(lg.getDimensions())
   Art.buildFelt(lg.getDimensions())
-  Art.load()
+  Art.load() -- after any window-mode change, which can wipe canvases
   Stats.load()
   Sfx.load()
   Music.load()
+  Options.applyVolumes()
   require("src.portrait").loadSettings()
   SwitchScene("menu")
 end
@@ -132,7 +139,12 @@ function love.update(dt)
       if step.shot then lg.captureScreenshot(step.shot) end
     end
   end
+  if Options.open then Options.update(dt) return end
   if current.update then current.update(dt) end
+end
+
+function love.quit()
+  if not shots then Options.rememberWindow() end -- dev runs use the default size; don't save it
 end
 
 local function drawGallery()
@@ -155,6 +167,7 @@ function love.draw()
   lg.translate(UI.ox, UI.oy)
   lg.scale(UI.scale)
   if current.draw then current.draw() end
+  if Options.open then Options.draw() end
   if gallery then drawGallery() end
   lg.pop()
 end
@@ -162,14 +175,20 @@ end
 function love.mousepressed(x, y, b)
   if gallery then gallery = false return end
   local vx, vy = UI.toVirtual(x, y)
+  if Options.open then Options.mousepressed(vx, vy, b) return end
   if current.mousepressed then current.mousepressed(vx, vy, b) end
+end
+
+function love.mousereleased()
+  if Options.open then Options.mousereleased() end
 end
 
 function love.keypressed(key)
   if key == "f2" then gallery = not gallery return end
-  if key == "f11" then love.window.setFullscreen(not love.window.getFullscreen()) return end
+  if key == "f11" then Options.toggleFullscreen() return end
   if key == "m" then Sfx.toggleMute() return end
   if key == "n" then Music.toggle() return end
   if gallery then if key == "escape" then gallery = false end return end
+  if Options.open then Options.keypressed(key) return end
   if current.keypressed then current.keypressed(key) end
 end

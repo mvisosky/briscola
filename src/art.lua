@@ -557,6 +557,12 @@ function Art.load()
   back = render(drawBack)
 end
 
+-- Changing the window mode can recreate the graphics context and wipe canvas
+-- contents, so re-render the cards afterwards (no-op before the first load).
+function Art.reload()
+  if back then Art.load() end
+end
+
 function Art.face(c) return faces[c] end
 function Art.back() return back end
 

@@ -5,6 +5,7 @@ local RATE = 44100
 local pools = {}
 local SETTINGS = "settings.txt"
 Sfx.muted = false
+Sfx.volume = 1 -- master sound-effect level, set from Options
 
 local rng = love.math.newRandomGenerator(1234)
 local function noise() return rng:random() * 2 - 1 end
@@ -133,11 +134,11 @@ end
 -- name: "play" | "deal" | "shuffle"; volume 0..1 (default 1)
 function Sfx.play(name, volume)
   local p = pools[name]
-  if not p or Sfx.muted then return end
+  if not p or Sfx.muted or Sfx.volume <= 0 then return end
   p.idx = p.idx % #p + 1
   local src = p[p.idx]
   src:stop()
-  src:setVolume(volume or 1)
+  src:setVolume((volume or 1) * Sfx.volume)
   src:setPitch(1 + (love.math.random() - 0.5) * 0.12) -- slight variation so repeats don't sound robotic
   src:play()
 end

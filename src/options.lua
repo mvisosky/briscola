@@ -1,0 +1,299 @@
+-- Options overlay: music and sound-effect volume, window size and fullscreen.
+-- Opened from the main menu and the pause menu; settings are saved in the LOVE save folder.
+local lg = love.graphics
+local UI = require "src.ui"
+local Sfx = require "src.sfx"
+local Music = require "src.music"
+
+local Options = {}
+local FILE = "options.lua"
+
+Options.open = false
+Options.music = 1      -- 0..1, multiplies the music's own level
+Options.sfx = 1        -- 0..1, multiplies every sound effect
+Options.width, Options.height = nil, nil -- saved windowed size (nil = conf.lua default)
+Options.fullscreen = false
+
+-- windowed sizes offered, all 16:10 like the virtual layout
+local PRESETS = {
+  { 960, 600 }, { 1120, 700 }, { 1280, 800 }, { 1440, 900 }, { 1680, 1050 }, { 1920, 1200 }, { 2560, 1600 },
+}
+
+local STEP = 0.05
+local PX, PY, PW, PH = 640 - 300, 170, 600, 470
+local ROW_Y = { 262, 336, 410, 474 } -- music, sfx, window size, fullscreen
+local SLIDER_X, SLIDER_W = PX + 230, 260
+local selected = 1
+local dragging -- "music" | "sfx"
+local buttons
+
+---------------------------------------------------------------- persistence
+local function clamp01(v) return math.max(0, math.min(1, v)) end
+
+function Options.save()
+  local w, h = Options.width, Options.height
+  local s = string.format("return { music = %.2f, sfx = %.2f, fullscreen = %s%s }\n",
+    Options.music, Options.sfx, tostring(Options.fullscreen),
+    (w and h) and string.format(", width = %d, height = %d", w, h) or "")
+  pcall(love.filesystem.write, FILE, s)
+end
+
+function Options.load()
+  if love.filesystem.getInfo(FILE) then
+    local ok, chunk = pcall(love.filesystem.load, FILE)
+    if ok and chunk then
+      local ok2, t = pcall(setfenv(chunk, {}))
+      if ok2 and type(t) == "table" then
+        Options.music = clamp01(tonumber(t.music) or 1)
+        Options.sfx = clamp01(tonumber(t.sfx) or 1)
+        Options.fullscreen = t.fullscreen == true
+        local w, h = tonumber(t.width), tonumber(t.height)
+        if w and h and w >= 800 and h >= 500 then Options.width, Options.height = math.floor(w), math.floor(h) end
+      end
+    end
+  end
+  Options.applyVolumes()
+end
+
+function Options.applyVolumes()
+  Sfx.volume = Options.sfx
+  Music.volume = Options.music
+end
+
+---------------------------------------------------------------- window
+local function afterModeChange()
+  require("src.art").reload()
+  if love.resize then love.resize(lg.getDimensions()) end
+end
+
+local function desktopSize()
+  local _, _, display = love.window.getPosition()
+  return love.window.getDesktopDimensions(display or 1)
+end
+
+-- presets that fit on the current monitor (with room for the title bar and taskbar)
+local function fittingPresets()
+  local dw, dh = desktopSize()
+  local list = {}
+  for _, p in ipairs(PRESETS) do
+    if p[1] <= dw and p[2] <= dh - 80 then list[#list + 1] = p end
+  end
+  if #list == 0 then list[1] = PRESETS[1] end
+  return list
+end
+
+function Options.setWindowSize(w, h)
+  if love.window.getFullscreen() then return end
+  local _, _, display = love.window.getPosition()
+  local dw, dh = desktopSize()
+  love.window.updateMode(w, h, {
+    x = math.max(0, math.floor((dw - w) / 2)), y = math.max(30, math.floor((dh - h) / 2)), display = display,
+  })
+  Options.width, Options.height = w, h
+  Options.save()
+  afterModeChange()
+end
+
+-- step through the size presets: dir = -1 smaller, +1 larger
+local function stepSize(dir)
+  if love.window.getFullscreen() then return end
+  local w, h = love.window.getMode()
+  local list = fittingPresets()
+  local pick
+  if dir > 0 then
+    for _, p in ipairs(list) do if p[1] > w then pick = p break end end
+  else
+    for i = #list, 1, -1 do if list[i][1] < w then pick = list[i] break end end
+  end
+  if pick then Options.setWindowSize(pick[1], pick[2]) end
+end
+
+function Options.setFullscreen(on)
+  love.window.setFullscreen(on)
+  Options.fullscreen = love.window.getFullscreen()
+  Options.save()
+  afterModeChange()
+end
+
+function Options.toggleFullscreen() Options.setFullscreen(not love.window.getFullscreen()) end
+
+-- restore the saved window size / fullscreen at startup
+function Options.applyWindow()
+  local w, h = love.window.getMode()
+  if Options.width and (Options.width ~= w or Options.height ~= h) then
+    local dw, dh = desktopSize()
+    if Options.width <= dw and Options.height <= dh then
+      Options.setWindowSize(Options.width, Options.height)
+    end
+  end
+  if Options.fullscreen then Options.setFullscreen(true) end
+end
+
+-- remember a size the player picked by dragging the window edges
+function Options.rememberWindow()
+  if love.window.getFullscreen() then return end
+  local w, h = love.window.getMode()
+  if w ~= Options.width or h ~= Options.height then
+    Options.width, Options.height = w, h
+    Options.save()
+  end
+end
+
+---------------------------------------------------------------- overlay
+local function setValue(which, v)
+  v = clamp01(math.floor(v / STEP + 0.5) * STEP)
+  if Options[which] == v then return end
+  Options[which] = v
+  Options.applyVolumes()
+end
+
+local function nudge(which, dir)
+  setValue(which, Options[which] + dir * STEP)
+  Options.save()
+  if which == "sfx" then Sfx.play("play") end
+end
+
+local function build()
+  local sx = PX + 230
+  buttons = {
+    smaller = UI.button("<", sx, ROW_Y[3] - 6, 44, 40, function() selected = 3; stepSize(-1) end,
+      { size = 22, color = { 0.12, 0.22, 0.30 } }),
+    larger = UI.button(">", sx + SLIDER_W - 44, ROW_Y[3] - 6, 44, 40, function() selected = 3; stepSize(1) end,
+      { size = 22, color = { 0.12, 0.22, 0.30 } }),
+    full = UI.button("", sx, ROW_Y[4] - 6, SLIDER_W, 40, function() selected = 4; Options.toggleFullscreen() end,
+      { size = 20, color = { 0.12, 0.22, 0.30 } }),
+    close = UI.button("Close", 640 - 90, PY + PH - 92, 180, 48, function() Options.close() end, { size = 20 }),
+  }
+end
+
+function Options.show()
+  if not buttons then build() end
+  Options.open = true
+  selected = 1
+  dragging = nil
+end
+
+function Options.close()
+  Options.open = false
+  dragging = nil
+  Options.save()
+end
+
+local function sliderValueAt(mx)
+  return (mx - SLIDER_X) / SLIDER_W
+end
+
+local function overSlider(row, mx, my)
+  local y = ROW_Y[row] + 14
+  return mx >= SLIDER_X - 12 and mx <= SLIDER_X + SLIDER_W + 12 and my >= y - 18 and my <= y + 18
+end
+
+function Options.update(dt)
+  for _, b in pairs(buttons) do b:update(dt) end
+  buttons.full.label = love.window.getFullscreen() and "On" or "Off"
+  if dragging then
+    if love.mouse.isDown(1) then
+      local mx = UI.mouse()
+      setValue(dragging, sliderValueAt(mx))
+    else
+      Options.mousereleased()
+    end
+  end
+end
+
+local function drawSlider(row, label, value)
+  local y = ROW_Y[row]
+  local active = selected == row
+  UI.text(label, PX + 40, y, 22, active and UI.GOLD or UI.CREAM, "left", 190, true)
+  local ty = y + 14
+  lg.setColor(0, 0, 0, 0.45)
+  lg.rectangle("fill", SLIDER_X, ty - 5, SLIDER_W, 10, 5, 5)
+  lg.setColor(0.86, 0.68, 0.28, 1)
+  lg.rectangle("fill", SLIDER_X, ty - 5, SLIDER_W * value, 10, 5, 5)
+  local kx = SLIDER_X + SLIDER_W * value
+  lg.setColor(0, 0, 0, 0.35)
+  lg.circle("fill", kx + 2, ty + 3, 13)
+  lg.setColor(active and { 1, 0.92, 0.6 } or UI.CREAM)
+  lg.circle("fill", kx, ty, 13)
+  lg.setColor(0.45, 0.07, 0.10)
+  lg.setLineWidth(2)
+  lg.circle("line", kx, ty, 13)
+  lg.setLineWidth(1)
+  UI.text(string.format("%d%%", math.floor(value * 100 + 0.5)), SLIDER_X + SLIDER_W + 24, y, 22, UI.CREAM, "left", 80)
+end
+
+function Options.draw()
+  lg.setColor(0, 0, 0, 0.6)
+  lg.rectangle("fill", 0, 0, UI.VW, UI.VH)
+  UI.panel(PX, PY, PW, PH, 0.95)
+  UI.ctext("Options", 640, PY + 22, 40, UI.GOLD, true)
+
+  drawSlider(1, "Music volume", Options.music)
+  drawSlider(2, "Sound effects", Options.sfx)
+  local note
+  if Sfx.muted then note = "Sound is muted (M)"
+  elseif not Music.enabled then note = "Music is switched off (N)" end
+  if note then UI.ctext(note, 640, ROW_Y[2] + 40, 15, { 0.95, 0.85, 0.65, 0.85 }) end
+
+  local fs = love.window.getFullscreen()
+  UI.text("Window size", PX + 40, ROW_Y[3], 22, selected == 3 and UI.GOLD or UI.CREAM, "left", 190, true)
+  local w, h = love.window.getMode()
+  UI.text(fs and "Fullscreen" or string.format("%d × %d", w, h), SLIDER_X, ROW_Y[3], 22,
+    fs and UI.DIM or UI.CREAM, "center", SLIDER_W)
+  if not fs then
+    buttons.smaller:draw()
+    buttons.larger:draw()
+  end
+
+  UI.text("Fullscreen", PX + 40, ROW_Y[4], 22, selected == 4 and UI.GOLD or UI.CREAM, "left", 190, true)
+  buttons.full:draw()
+
+  buttons.close:draw()
+  UI.ctext("Up / Down choose   ·   Left / Right change   ·   Esc closes", 640, PY + PH - 30, 14, { 1, 1, 1, 0.45 })
+end
+
+function Options.mousepressed(x, y, b)
+  if b ~= 1 then return end
+  for row, which in ipairs({ "music", "sfx" }) do
+    if overSlider(row, x, y) then
+      selected = row
+      dragging = which
+      setValue(which, sliderValueAt(x))
+      return
+    end
+  end
+  local fs = love.window.getFullscreen()
+  for name, btn in pairs(buttons) do
+    if (fs and (name == "smaller" or name == "larger")) then
+      -- size arrows are hidden in fullscreen
+    elseif btn:mousepressed(x, y, b) then return end
+  end
+  -- clicking outside the panel closes it
+  if x < PX or x > PX + PW or y < PY or y > PY + PH then Options.close() end
+end
+
+function Options.mousereleased()
+  if dragging then
+    local which = dragging
+    dragging = nil
+    Options.save()
+    if which == "sfx" then Sfx.play("play") end
+  end
+end
+
+function Options.keypressed(key)
+  if key == "escape" or key == "o" then Options.close()
+  elseif key == "up" then selected = (selected - 2) % 4 + 1
+  elseif key == "down" or key == "tab" then selected = selected % 4 + 1
+  elseif key == "left" or key == "right" then
+    local dir = key == "left" and -1 or 1
+    if selected == 1 then nudge("music", dir)
+    elseif selected == 2 then nudge("sfx", dir)
+    elseif selected == 3 then stepSize(dir)
+    else Options.toggleFullscreen() end
+  elseif key == "return" or key == "kpenter" or key == "space" then
+    if selected == 4 then Options.toggleFullscreen() else Options.close() end
+  end
+end
+
+return Options

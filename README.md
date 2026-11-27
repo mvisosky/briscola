@@ -4,7 +4,7 @@ The classic Italian trick-taking card game.
 
 Made with LÖVE
 
-![Main menu with the four opponents: Nonna Rosa, Zio Beppe, Il Professore and Il Conte, and the choice between 1 vs 1 and 2 vs 2 with partners](docs/screenshots/menu.png)
+![Main menu with the four opponents: Nonna Rosa, Zio Beppe, Il Professore and Il Conte, the choice between 1 vs 1 and 2 vs 2 with partners, and the How to play, Options and Quit buttons](docs/screenshots/menu.png)
 
 ## Screenshots
 
@@ -31,6 +31,7 @@ Made with LÖVE
 - Click a card, or press 1–3, to play it
 - Hold Space to speed up animations
 - Esc pauses; F11 toggles fullscreen; F2 shows all 40 card faces
+- O on the main menu opens Options (see below)
 - M mutes or unmutes sound (remembered between sessions)
 - N turns the background music on or off (remembered between sessions)
 - Q turns the opponent's speech-bubble quips on or off (remembered between sessions)
@@ -38,6 +39,23 @@ Made with LÖVE
   there (Enter) or play it out for the final score (P)
 - In 2 vs 2, press T (or click Talk to partner) on your turn to open the table talk menu
 - On the main menu, Tab switches between 1 vs 1 and 2 vs 2 (remembered between sessions)
+
+## Options
+Open **Options** from the main menu (button, or press O) or from the pause menu (Esc during
+a game). Everything here is remembered between sessions.
+
+![The Options screen: music and sound-effect volume sliders, window size and fullscreen](docs/screenshots/options.png)
+
+- **Music volume** and **Sound effects**: sliders from 0% to 100% in 5% steps. Drag them
+  with the mouse or use the arrow keys. A sample card snap plays when you set the
+  sound-effect level. M (mute) and N (music on/off) still work, and the Options screen
+  tells you when either is switched off.
+- **Window size**: step through 16:10 sizes from 960×600 to 2560×1600 with the `<` / `>`
+  buttons. Only sizes that fit your monitor are offered, and the window re-centres itself.
+  If you resize the window by dragging its edges, that size is kept too.
+- **Fullscreen**: on or off. F11 does the same.
+
+Keyboard: Up/Down chooses a setting, Left/Right changes it, Esc closes.
 
 ## 2 vs 2 with partners
 Choose **2 vs 2 · partners** on the main menu to play four-handed Briscola. You and your
@@ -81,7 +99,8 @@ Requires LÖVE 11.x (developed and tested with 11.5).
     lovec . --test [--games=N]   rules tests + AI-vs-AI tournament (headless)
     lovec . --test --match=insane,hard --deals=50 [--budget=0.25]
                                  one matchup; each deal is played twice with seats swapped
-    lovec . --shots              screenshots of gallery/menu/table into the save folder
+    lovec . --shots              screenshots of gallery/menu/options/table into the save folder
+                                 (all screenshot flags ignore the saved window size)
     lovec . --musicwav[=SECS]    renders the background music to music.wav in the save folder
     lovec . --autoplay[=insane]  plays a full game hands-off (vs Hard, or the given level)
     lovec . --test --match4=hard,medium --deals=20

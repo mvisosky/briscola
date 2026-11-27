@@ -326,6 +326,7 @@ end
 local source, sd, ptr
 local volume, target = 0, 0
 Music.enabled = true
+Music.volume = 1 -- master music level, set from Options
 
 local function writer()
   if ptr then
@@ -367,7 +368,7 @@ end
 -- `muted`: global sound mute (sound effects key)
 function Music.update(dt, muted)
   if not source then return end
-  local goal = (Music.enabled and not muted) and target or 0
+  local goal = (Music.enabled and not muted and Music.volume > 0) and target or 0
   local rate = goal > volume and 0.5 or 1.2 -- slow fade in, quicker fade out
   if volume < goal then volume = math.min(goal, volume + dt * rate)
   elseif volume > goal then volume = math.max(goal, volume - dt * rate) end
@@ -376,7 +377,7 @@ function Music.update(dt, muted)
     if source:isPlaying() then source:pause() end
     return
   end
-  source:setVolume(volume * BASE_VOLUME)
+  source:setVolume(volume * BASE_VOLUME * Music.volume)
   while source:getFreeBufferCount() > 0 do
     render(CHUNK, write)
     source:queue(sd)

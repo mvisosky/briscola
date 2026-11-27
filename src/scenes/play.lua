@@ -13,6 +13,7 @@ local Stats = require "src.stats"
 local Sfx = require "src.sfx"
 local Music = require "src.music"
 local Portrait = require "src.portrait"
+local Options = require "src.options"
 
 local Play = {}
 
@@ -446,7 +447,8 @@ function Play.enter(level, n)
   local cx = 640
   S.pauseButtons = {
     UI.button("Resume", cx - 130, 360, 260, 60, function() S.paused = false end),
-    UI.button("Main menu", cx - 130, 440, 260, 60, function() SwitchScene("menu") end),
+    UI.button("Options", cx - 130, 440, 260, 60, function() Options.show() end, { color = { 0.12, 0.22, 0.30 } }),
+    UI.button("Main menu", cx - 130, 520, 260, 60, function() SwitchScene("menu") end),
   }
   S.menuButton = UI.button("Menu", 18, 744, 100, 40, function() S.paused = true end, { size = 18 })
   S.promptButtons = {
@@ -747,7 +749,7 @@ function Play.draw()
   if S.paused then
     lg.setColor(0, 0, 0, 0.6)
     lg.rectangle("fill", 0, 0, UI.VW, UI.VH)
-    UI.panel(640 - 180, 260, 360, 270, 0.92)
+    UI.panel(640 - 180, 260, 360, 350, 0.92)
     UI.ctext("Paused", 640, 285, 40, UI.GOLD, true)
     for _, b in ipairs(S.pauseButtons) do b:draw() end
   end

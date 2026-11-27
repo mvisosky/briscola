@@ -5,6 +5,7 @@ local UI = require "src.ui"
 local Stats = require "src.stats"
 local Music = require "src.music"
 local Portrait = require "src.portrait"
+local Options = require "src.options"
 
 local Menu = {}
 local buttons, modeButtons, showRules, closeButton, t
@@ -65,8 +66,9 @@ local function build()
     buttons[#buttons].level = lvl
     buttons[#buttons].face = face
   end
-  buttons[#buttons + 1] = UI.button("How to play", 640 - 230, 660, 220, 50, function() showRules = true end, { size = 22, color = { 0.12, 0.22, 0.30 } })
-  buttons[#buttons + 1] = UI.button("Quit", 640 + 10, 660, 220, 50, function() love.event.quit() end, { size = 22, color = { 0.25, 0.25, 0.25 } })
+  buttons[#buttons + 1] = UI.button("How to play", 640 - 310, 660, 200, 50, function() showRules = true end, { size = 22, color = { 0.12, 0.22, 0.30 } })
+  buttons[#buttons + 1] = UI.button("Options", 640 - 100, 660, 200, 50, function() Options.show() end, { size = 22, color = { 0.12, 0.22, 0.30 } })
+  buttons[#buttons + 1] = UI.button("Quit", 640 + 110, 660, 200, 50, function() love.event.quit() end, { size = 22, color = { 0.25, 0.25, 0.25 } })
   local on, off = { 0.16, 0.38, 0.20 }, { 0.10, 0.14, 0.12 }
   modeButtons = {
     UI.button("1 vs 1", 640 - 226, 600, 220, 42, function() setPlayers(2); build() end,
@@ -127,7 +129,7 @@ function Menu.draw()
       UI.text(Stats.line(Stats.key(b.level, Menu.players)), b.x, b.y + b.h + 10, 14, UI.DIM, "center", b.w)
     end
   end
-  UI.ctext("Choose a difficulty to begin   ·   Tab switches 1 vs 1 / 2 vs 2   ·   F11 fullscreen   ·   M sound   ·   N music", 640, 760, 15, { 1, 1, 1, 0.45 })
+  UI.ctext("Choose a difficulty to begin   ·   Tab switches 1 vs 1 / 2 vs 2   ·   O options   ·   F11 fullscreen   ·   M sound   ·   N music", 640, 760, 15, { 1, 1, 1, 0.45 })
 
   if showRules then
     lg.setColor(0, 0, 0, 0.6)
@@ -159,6 +161,7 @@ function Menu.keypressed(key)
   end
   if key == "1" then start("easy") elseif key == "2" then start("medium") elseif key == "3" then start("hard") elseif key == "4" then start("insane")
   elseif key == "tab" then setPlayers(Menu.players == 4 and 2 or 4); build()
+  elseif key == "o" then Options.show()
   elseif key == "escape" then love.event.quit() end
 end
 

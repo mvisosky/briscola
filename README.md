@@ -27,6 +27,20 @@ Made with LÖVE
 ## Run
     love .            (or drag the folder onto love.exe)
 
+## Building a release
+Run `./build.ps1` in PowerShell from the project folder. It runs the rules tests, then writes
+to `release/`:
+
+- `briscola.love`: the game on its own (`main.lua`, `conf.lua`, `src/`). It runs anywhere
+  LÖVE 11.5 is installed; double-click it or run `love briscola.love`.
+- `briscola-win64.zip`: a standalone Windows build. It contains `briscola.exe` (love.exe with
+  the game fused on), LÖVE's DLLs, its `license.txt` and this README. Unzip it and run
+  `briscola.exe`; nothing needs to be installed.
+
+Options: `-LoveOnly` builds just the `.love`, `-SkipTests` skips the tests, and
+`-LovePath <folder>` points at a LÖVE install other than `C:\Program Files\LOVE`.
+Both builds keep settings and stats in `%APPDATA%\LOVE\briscola`.
+
 ## Controls
 - Click a card, or press 1–3, to play it
 - Hold Space to speed up animations

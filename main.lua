@@ -67,6 +67,23 @@ function love.load(args)
       }
       shots = 1
     end
+    if a == "--decks" then
+      -- dev: the 40-card gallery in every deck style (deck_<id>.png), with render times
+      shotPlan = {}
+      local t = 0.3
+      for _, st in ipairs(Art.STYLES) do
+        shotPlan[#shotPlan + 1] = { t = t, f = function()
+          local t0 = love.timer.getTime()
+          Art.setStyle(st.id)
+          print(string.format("%-11s rendered in %.0f ms", st.name, (love.timer.getTime() - t0) * 1000))
+          gallery = true
+        end }
+        shotPlan[#shotPlan + 1] = { t = t + 0.3, shot = "deck_" .. st.id .. ".png" }
+        t = t + 0.5
+      end
+      shotPlan[#shotPlan + 1] = { t = t, f = function() love.event.quit() end }
+      shots = 1
+    end
     local shot4 = a:match("^%-%-shot4=?(%w*)$")
     if shot4 then
       -- dev: play a 2 vs 2 game and save a README-style gameplay screenshot (gameplay4.png)
@@ -117,6 +134,7 @@ function love.load(args)
   lg.setDefaultFilter("linear", "linear")
   love.math.setRandomSeed(os.time())
   Options.load()
+  Options.applyDeck() -- before Art.load draws the cards
   if not shots then Options.applyWindow() end -- dev screenshots keep the default size
   UI.resize(lg.getDimensions())
   Art.buildFelt(lg.getDimensions())

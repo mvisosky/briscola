@@ -6,13 +6,16 @@ local Stats = require "src.stats"
 local Music = require "src.music"
 local Portrait = require "src.portrait"
 local Options = require "src.options"
+local Match = require "src.match"
 
 local Menu = {}
 local buttons, modeButtons, showRules, closeButton, t
 local portraits = {}
 
 local MODE_FILE = "mode.txt"
+local MATCH_FILE = "match.txt"
 Menu.players = nil -- 2 or 4, remembered between sessions
+Menu.bestOf = nil  -- 1 (single game), 3 or 5, remembered between sessions
 
 local RULES = {
   "Briscola uses a 40-card Italian deck in four suits: Coppe (cups), Denari (coins), Spade (swords) and Bastoni (clubs).",
@@ -34,7 +37,16 @@ local RULES4 = {
   "Talk is open: everyone hears it, opponents included, and the computer players talk to their partners too. Announced trumps stay on show under the player's name until played.",
 }
 
-local function start(level) SwitchScene("play", level, Menu.players) end
+local function start(level) SwitchScene("play", level, Menu.players, Match.new(Menu.bestOf)) end
+
+-- single game -> best of 3 -> best of 5 -> single game
+local function cycleMatch()
+  local L = Match.LENGTHS
+  local k = 1
+  for i, v in ipairs(L) do if v == Menu.bestOf then k = i end end
+  Menu.bestOf = L[k % #L + 1]
+  pcall(love.filesystem.write, MATCH_FILE, tostring(Menu.bestOf))
+end
 
 local function setPlayers(n)
   Menu.players = n
@@ -71,10 +83,12 @@ local function build()
   buttons[#buttons + 1] = UI.button("Quit", 640 + 110, 660, 200, 50, function() love.event.quit() end, { size = 22, color = { 0.25, 0.25, 0.25 } })
   local on, off = { 0.16, 0.38, 0.20 }, { 0.10, 0.14, 0.12 }
   modeButtons = {
-    UI.button("1 vs 1", 640 - 226, 600, 220, 42, function() setPlayers(2); build() end,
+    UI.button("1 vs 1", 317, 600, 220, 42, function() setPlayers(2); build() end,
       { size = 20, color = Menu.players == 2 and on or off }),
-    UI.button("2 vs 2  ·  partners", 640 + 6, 600, 220, 42, function() setPlayers(4); build() end,
+    UI.button("2 vs 2  ·  partners", 543, 600, 220, 42, function() setPlayers(4); build() end,
       { size = 20, color = Menu.players == 4 and on or off }),
+    UI.button(Match.label(Menu.bestOf), 783, 600, 180, 42, function() cycleMatch(); build() end,
+      { size = 20, color = Menu.bestOf > 1 and { 0.55, 0.38, 0.06 } or off }),
   }
 end
 
@@ -85,6 +99,13 @@ function Menu.enter()
   if not Menu.players then
     local s = love.filesystem.getInfo(MODE_FILE) and love.filesystem.read(MODE_FILE) or ""
     Menu.players = (s:match("4") and 4) or 2
+  end
+  if not Menu.bestOf then
+    local s = love.filesystem.getInfo(MATCH_FILE) and love.filesystem.read(MATCH_FILE) or ""
+    Menu.bestOf = tonumber(s:match("%d")) or 1
+    local ok = false
+    for _, v in ipairs(Match.LENGTHS) do if v == Menu.bestOf then ok = true end end
+    if not ok then Menu.bestOf = 1 end
   end
   build()
   closeButton = UI.button("Close", 640 - 90, 690, 180, 48, function() showRules = false end, { size = 20 })
@@ -129,7 +150,7 @@ function Menu.draw()
       UI.text(Stats.line(Stats.key(b.level, Menu.players)), b.x, b.y + b.h + 10, 14, UI.DIM, "center", b.w)
     end
   end
-  UI.ctext("Choose a difficulty to begin   ·   Tab switches 1 vs 1 / 2 vs 2   ·   O options   ·   F11 fullscreen   ·   M sound   ·   N music", 640, 760, 15, { 1, 1, 1, 0.45 })
+  UI.ctext("Choose a difficulty to begin   ·   Tab 1 vs 1 / 2 vs 2   ·   B match length   ·   O options   ·   F11 fullscreen   ·   M sound   ·   N music", 640, 760, 15, { 1, 1, 1, 0.45 })
 
   if showRules then
     lg.setColor(0, 0, 0, 0.6)
@@ -161,6 +182,7 @@ function Menu.keypressed(key)
   end
   if key == "1" then start("easy") elseif key == "2" then start("medium") elseif key == "3" then start("hard") elseif key == "4" then start("insane")
   elseif key == "tab" then setPlayers(Menu.players == 4 and 2 or 4); build()
+  elseif key == "b" then cycleMatch(); build()
   elseif key == "o" then Options.show()
   elseif key == "escape" then love.event.quit() end
 end

@@ -21,8 +21,60 @@ local P = {
 Art.P = P
 Art.SUIT_COLOR = { { 0.72, 0.14, 0.12 }, { 0.80, 0.56, 0.08 }, { 0.20, 0.32, 0.60 }, { 0.22, 0.48, 0.20 } }
 
+---------------------------------------------------------------- deck styles
+-- Original designs, each borrowing the best-known traits of a regional Italian pattern.
+--   frame:   "double" (framed, corner flourishes) | "single" (one suit-coloured rule) | "thin" (fine gold double rule)
+--   indices: "box" (number and suit in a box) | "corner" (large numeral) | "boxed" (small boxed numeral);
+--            all are drawn top left and, turned round, bottom right
+--   courts:  "full" (full-length figure with a name banner) | "double" (two-headed, mirrored at the centre)
+--   sword:   "straight" | "curved";  club: "staff" | "knobbly"
+--   sheaf:   swords and clubs on the 2-7 are long and cross through the centre
+--   ace:     "laurel" | "burst" | "ribbon";  back: "lattice" | "tartan" | "rings" | "diamonds"
+--   kingRaises: the Re holds his suit up in his left hand (the sceptre moves to his right)
+Art.STYLES = {
+  { id = "classico", name = "Classico", blurb = "The house deck: framed cards, index boxes and full-length figures",
+    paper = { 0.97, 0.93, 0.82 }, paperD = { 0.88, 0.80, 0.63 },
+    frame = "double", indices = "box", courts = "full", sword = "straight", club = "staff", sheaf = false,
+    ace = "laurel", back = "lattice" },
+  { id = "napoletane", name = "Napoletane", blurb = "Southern style: corner numerals, rough-hewn clubs and a blue tartan back",
+    paper = { 0.99, 0.97, 0.92 }, paperD = { 0.86, 0.84, 0.78 },
+    frame = "single", indices = "corner", courts = "full", sword = "straight", club = "knobbly", sheaf = false,
+    ace = "burst", back = "tartan", kingRaises = true },
+  { id = "piacentine", name = "Piacentine", blurb = "Northern style: two-headed figures, curved swords crossed in a sheaf",
+    paper = { 0.98, 0.94, 0.84 }, paperD = { 0.86, 0.78, 0.62 },
+    frame = "single", indices = "boxed", courts = "double", sword = "curved", club = "knobbly", sheaf = true,
+    ace = "ribbon", back = "rings", kingRaises = true },
+  { id = "trevigiane", name = "Trevigiane", blurb = "Venetian style: two-headed figures, long straight swords and batons",
+    paper = { 0.96, 0.95, 0.90 }, paperD = { 0.82, 0.80, 0.74 },
+    frame = "thin", indices = "boxed", courts = "double", sword = "straight", club = "staff", sheaf = true,
+    ace = "ribbon", back = "diamonds", kingRaises = true },
+}
+local ST = Art.STYLES[1] -- the current style
+
+function Art.style() return ST end
+
+-- Switch deck style by id; re-renders the cards if they have been drawn already.
+function Art.setStyle(id)
+  for _, s in ipairs(Art.STYLES) do
+    if s.id == id then
+      if s ~= ST then
+        ST = s
+        Art.reload()
+      end
+      return true
+    end
+  end
+  return false
+end
+
 local function col(c, a) lg.setColor(c[1], c[2], c[3], a or 1) end
 local function poly(mode, ...) lg.polygon(mode, ...) end
+-- fill a polygon that may be concave
+local function fillPoly(pts)
+  local ok, tris = pcall(love.math.triangulate, pts)
+  if not ok then return end
+  for _, t in ipairs(tris) do lg.polygon("fill", t) end
+end
 
 ---------------------------------------------------------------- suit symbols
 -- each drawn in a unit box approx -30..30 around the origin
@@ -86,13 +138,9 @@ local function drawDenari()
   lg.setLineWidth(1.2); col(P.goldL, 0.8); lg.arc("line", "open", 0, 0, 23.5, math.pi * 1.05, math.pi * 1.55, 16)
 end
 
-local function drawSpade()
+-- ext: extra blade / shaft length upwards (long swords and clubs in a sheaf)
+local function hilt()
   lg.setLineWidth(1)
-  -- blade
-  col(P.steelD); poly("fill", 0, -33, 5.5, -24, 5.5, 13, -5.5, 13, -5.5, -24)
-  col(P.steel); poly("fill", 0, -31, 4, -23.5, 4, 13, -4, 13, -4, -23.5)
-  col(P.steelL); poly("fill", 0, -31, 0, 13, -4, 13, -4, -23.5)
-  col(P.steelD, 0.6); lg.line(0, -27, 0, 12)
   -- crossguard
   col(P.goldD); lg.rectangle("fill", -15, 12, 30, 6, 2.5, 2.5)
   col(P.gold); lg.rectangle("fill", -14, 12.6, 28, 4.2, 2, 2)
@@ -108,41 +156,145 @@ local function drawSpade()
   col(P.goldL); lg.circle("fill", -1, 30.5, 1)
 end
 
-local function drawBastoni()
+local function drawSpade(e)
+  e = e or 0
+  lg.setLineWidth(1)
+  -- blade
+  col(P.steelD); poly("fill", 0, -33 - e, 5.5, -24 - e, 5.5, 13, -5.5, 13, -5.5, -24 - e)
+  col(P.steel); poly("fill", 0, -31 - e, 4, -23.5 - e, 4, 13, -4, 13, -4, -23.5 - e)
+  col(P.steelL); poly("fill", 0, -31 - e, 0, 13, -4, 13, -4, -23.5 - e)
+  col(P.steelD, 0.6); lg.line(0, -27 - e, 0, 12)
+  hilt()
+end
+
+-- a sabre: the blade bows to one side and broadens before the point
+local function drawSpadeCurved(e)
+  e = e or 0
+  local len = 46 + e
+  local function edge(scale, grow)
+    local L, R = {}, {}
+    local N = 14
+    for i = 0, N do
+      local t = i / N
+      local cx = 10 * math.sin(math.pi * t * 0.9) -- a sabre: the whole blade bows
+      local cy = 13 - len * t
+      local hw = (4 + 3.2 * t - 7.2 * t ^ 8) * scale + grow
+      if hw < 0 then hw = 0 end
+      L[#L + 1] = cx - hw; L[#L + 1] = cy
+      R[#R + 1] = cx + hw; R[#R + 1] = cy
+    end
+    local pts = {}
+    for i = 1, #L, 2 do pts[#pts + 1] = L[i]; pts[#pts + 1] = L[i + 1] end
+    for i = #R - 1, 1, -2 do pts[#pts + 1] = R[i]; pts[#pts + 1] = R[i + 1] end
+    return pts
+  end
+  col(P.steelD); fillPoly(edge(1, 1.4))
+  col(P.steel); fillPoly(edge(1, 0))
+  col(P.steelL); fillPoly(edge(0.45, -0.6))
+  hilt()
+end
+
+-- stretch a y coordinate of a 56-tall club so that its top reaches up by e
+local function stretch(y, e) return y - e * (29 - y) / 56 end
+
+local function leaf(x, y, a, s)
+  lg.push(); lg.translate(x, y); lg.rotate(a)
+  col(P.leafD); lg.ellipse("fill", s * 5, 0, s * 5.5, s * 2.4)
+  col(P.leaf); lg.ellipse("fill", s * 5, -0.3, s * 4.5, s * 1.6)
+  lg.pop()
+end
+
+local function drawBastoni(e)
+  e = e or 0
+  local function Y(y) return stretch(y, e) end
   lg.setLineWidth(1.2)
   -- shaft
-  col(P.woodD); poly("fill", -8, -27, 8, -27, 5.5, 29, -5.5, 29)
-  col(P.wood); poly("fill", -6.5, -27, 6.5, -27, 4.2, 28.5, -4.2, 28.5)
-  col(P.woodL); poly("fill", -4.5, -26, -1.5, -26, -1.5, 28, -3, 28)
+  col(P.woodD); poly("fill", -8, Y(-27), 8, Y(-27), 5.5, 29, -5.5, 29)
+  col(P.wood); poly("fill", -6.5, Y(-27), 6.5, Y(-27), 4.2, 28.5, -4.2, 28.5)
+  col(P.woodL); poly("fill", -4.5, Y(-26), -1.5, Y(-26), -1.5, 28, -3, 28)
   -- caps
-  col(P.woodD); lg.ellipse("fill", 0, -27, 8.5, 4)
-  col(P.woodL); lg.ellipse("fill", 0, -27.5, 6.5, 2.6)
+  col(P.woodD); lg.ellipse("fill", 0, Y(-27), 8.5, 4)
+  col(P.woodL); lg.ellipse("fill", 0, Y(-27) - 0.5, 6.5, 2.6)
   col(P.woodD); lg.ellipse("fill", 0, 29, 5.8, 2.6)
   -- knots
   local knots = { { -6, -14 }, { 5.5, -3 }, { -5, 9 }, { 4.5, 19 } }
   for _, k in ipairs(knots) do
-    col(P.woodD); lg.ellipse("fill", k[1], k[2], 3.6, 2.4)
-    col(P.wood); lg.ellipse("fill", k[1] * 0.92, k[2] - 0.4, 2.2, 1.3)
+    col(P.woodD); lg.ellipse("fill", k[1], Y(k[2]), 3.6, 2.4)
+    col(P.wood); lg.ellipse("fill", k[1] * 0.92, Y(k[2]) - 0.4, 2.2, 1.3)
   end
   -- leaf sprigs
-  local function leaf(x, y, a, s)
-    lg.push(); lg.translate(x, y); lg.rotate(a)
-    col(P.leafD); lg.ellipse("fill", s * 5, 0, s * 5.5, s * 2.4)
-    col(P.leaf); lg.ellipse("fill", s * 5, -0.3, s * 4.5, s * 1.6)
-    lg.pop()
-  end
-  leaf(6, -16, -0.5, 1); leaf(6, -16, 0.35, 0.8)
-  leaf(-5, 7, math.pi + 0.5, 1); leaf(-5, 7, math.pi - 0.3, 0.75)
+  leaf(6, Y(-16), -0.5, 1); leaf(6, Y(-16), 0.35, 0.8)
+  leaf(-5, Y(7), math.pi + 0.5, 1); leaf(-5, Y(7), math.pi - 0.3, 0.75)
 end
 
-local SYMBOL = { drawCoppe, drawDenari, drawSpade, drawBastoni }
+-- a rough-hewn branch: irregular bark, a flat slanted saw cut at the top showing the rings,
+-- angular stubs where side branches were lopped off, and a leafy sprig
+local function drawBastoniKnobbly(e)
+  e = e or 0
+  local function Y(y) return stretch(y, e) end
+  local wood, woodD, woodL = { 0.62, 0.40, 0.18 }, { 0.34, 0.19, 0.07 }, { 0.80, 0.60, 0.34 }
+  local cutA, cutB = Y(-29), Y(-33) -- the cut slopes up from left to right
+  -- silhouette: uneven sides, wider towards the top
+  local outline = {
+    -4.6, 30, -5.4, 20, -7.2, 10, -6.4, 1, -8.6, -9, -8.8, -19, -10, cutA,
+    9.6, cutB, 8.8, -22, 7.2, -13, 8.4, -5, 6.2, 5, 5.6, 17, 4.6, 30,
+  }
+  for i = 2, #outline, 2 do
+    local y = outline[i]
+    if y ~= cutA and y ~= cutB then outline[i] = Y(y) end
+  end
+  local edge = {}
+  for i = 1, #outline, 2 do
+    edge[i] = outline[i] + (outline[i] < 0 and -1.4 or 1.4)
+    edge[i + 1] = outline[i + 1]
+  end
+  -- stubs of lopped-off branches, angled upwards, with pale cut ends
+  local stubs = { { -7.6, -12, -1 }, { 7.6, -1, 1 }, { -6.6, 12, -1 } }
+  for _, s in ipairs(stubs) do
+    local y = Y(s[2])
+    lg.push(); lg.translate(s[1], y); lg.rotate(s[3] * -0.75)
+    col(woodD); lg.rectangle("fill", s[3] > 0 and 0 or -8.5, -2.6, 8.5, 5.2)
+    col(wood); lg.rectangle("fill", s[3] > 0 and 0 or -8, -1.8, 8, 3.6)
+    col(woodL); lg.ellipse("fill", s[3] * 8.5, 0, 1.4, 2.6)
+    lg.pop()
+  end
+  col(woodD); fillPoly(edge)
+  col(wood); fillPoly(outline)
+  -- bark: a lighter flank and darker grain lines
+  col(woodL, 0.7); poly("fill", -6.5, Y(-18), -3.5, Y(-18), -2.6, 26, -4, 26)
+  col(woodD, 0.55); lg.setLineWidth(1)
+  lg.line(1.5, Y(-24), 2.5, Y(-10), 1.2, Y(4), 2, Y(22))
+  lg.line(5, Y(-18), 4.2, Y(-6))
+  lg.line(-2, Y(6), -1.2, Y(18))
+  -- the flat saw cut, with growth rings
+  local cx, cy = -0.2, (cutA + cutB) / 2
+  local tilt = math.atan2(cutB - cutA, 19.6)
+  lg.push(); lg.translate(cx, cy); lg.rotate(tilt)
+  col(woodD); lg.ellipse("fill", 0, 0, 10.4, 3.4)
+  col(woodL); lg.ellipse("fill", 0, 0, 9.2, 2.5)
+  col(wood); lg.setLineWidth(0.8)
+  lg.ellipse("line", 0, 0, 6, 1.6); lg.ellipse("line", 0, 0, 2.8, 0.8)
+  lg.pop()
+  -- a sprig growing from the upper stub, and one lower down
+  leaf(-14, Y(-17), math.pi + 0.9, 0.85); leaf(-14, Y(-17), math.pi + 0.2, 0.7)
+  leaf(14, Y(-6), -0.6, 0.75)
+end
 
-function Art.symbol(suit, x, y, s, rot)
+
+local function symbolFn(suit)
+  if suit == 1 then return drawCoppe end
+  if suit == 2 then return drawDenari end
+  if suit == 3 then return ST.sword == "curved" and drawSpadeCurved or drawSpade end
+  return ST.club == "knobbly" and drawBastoniKnobbly or drawBastoni
+end
+
+-- ext lengthens swords and clubs upwards (ignored for cups and coins)
+function Art.symbol(suit, x, y, s, rot, ext)
   lg.push()
   lg.translate(x, y)
   if rot then lg.rotate(rot) end
   lg.scale(s or 1)
-  SYMBOL[suit]()
+  symbolFn(suit)(ext)
   lg.pop()
 end
 
@@ -172,35 +324,55 @@ local function template(c)
   local sc = Art.SUIT_COLOR[C.suit(c)]
   lg.clear(0, 0, 0, 0)
   -- paper
-  col(P.paperD); lg.rectangle("fill", 0, 0, W, H, 18, 18)
-  col(P.paper); lg.rectangle("fill", 3, 3, W - 6, H - 6, 16, 16)
-  speckle(c * 31, 8, 8, W - 16, H - 16, 260, P.paperD, 0.55)
+  col(ST.paperD); lg.rectangle("fill", 0, 0, W, H, 18, 18)
+  col(ST.paper); lg.rectangle("fill", 3, 3, W - 6, H - 6, 16, 16)
+  speckle(c * 31, 8, 8, W - 16, H - 16, 260, ST.paperD, 0.55)
   -- warm centre glow
   for r = 6, 1, -1 do
     col({ 1, 0.98, 0.9 }, 0.06)
     lg.ellipse("fill", W / 2, H / 2, 16 * r, 28 * r)
   end
-  -- double border
-  lg.setLineWidth(3); col(sc); lg.rectangle("line", 12, 12, W - 24, H - 24, 10, 10)
-  lg.setLineWidth(1.2); col(P.goldD); lg.rectangle("line", 18, 18, W - 36, H - 36, 7, 7)
-  flourish(22, 22, 1, 1, P.goldD)
-  flourish(W - 22, 22, -1, 1, P.goldD)
-  flourish(22, H - 22, 1, -1, P.goldD)
-  flourish(W - 22, H - 22, -1, -1, P.goldD)
+  if ST.frame == "double" then
+    lg.setLineWidth(3); col(sc); lg.rectangle("line", 12, 12, W - 24, H - 24, 10, 10)
+    lg.setLineWidth(1.2); col(P.goldD); lg.rectangle("line", 18, 18, W - 36, H - 36, 7, 7)
+    flourish(22, 22, 1, 1, P.goldD)
+    flourish(W - 22, 22, -1, 1, P.goldD)
+    flourish(22, H - 22, 1, -1, P.goldD)
+    flourish(W - 22, H - 22, -1, -1, P.goldD)
+  elseif ST.frame == "single" then
+    lg.setLineWidth(2); col(sc, 0.85); lg.rectangle("line", 10, 10, W - 20, H - 20, 12, 12)
+  else -- thin
+    lg.setLineWidth(1.2); col(P.goldD, 0.9)
+    lg.rectangle("line", 10, 10, W - 20, H - 20, 12, 12)
+    lg.rectangle("line", 14, 14, W - 28, H - 28, 9, 9)
+  end
 end
 
-local fontIndex, fontBanner
+local fontIndex, fontBanner, fontCorner, fontBoxed
 local function indices(c)
   local suit, rank = C.suit(c), C.rank(c)
   local sc = Art.SUIT_COLOR[suit]
   local label = tostring(rank)
   local function one()
-    lg.setFont(fontIndex)
-    col(P.paper); lg.rectangle("fill", 21, 22, 38, 70, 6, 6)
-    col(sc, 0.6); lg.setLineWidth(1); lg.rectangle("line", 21, 22, 38, 70, 6, 6)
-    col(sc)
-    lg.printf(label, 16, 25, 48, "center")
-    Art.symbol(suit, 40, 73, 0.32)
+    if ST.indices == "box" then
+      lg.setFont(fontIndex)
+      col(ST.paper); lg.rectangle("fill", 21, 22, 38, 70, 6, 6)
+      col(sc, 0.6); lg.setLineWidth(1); lg.rectangle("line", 21, 22, 38, 70, 6, 6)
+      col(sc)
+      lg.printf(label, 16, 25, 48, "center")
+      Art.symbol(suit, 40, 73, 0.32)
+    elseif ST.indices == "corner" then
+      -- a bold numeral in the corner, with a small underline
+      lg.setFont(fontCorner)
+      col(sc); lg.printf(label, 4, 14, 64, "center")
+      lg.setLineWidth(2); lg.line(24, 56, 48, 56)
+    else -- boxed: a small boxed numeral, set in from the corner
+      local bw, bh, bx, by = 38, 32, 20, 23
+      lg.setFont(fontBoxed)
+      col(ST.paper); lg.rectangle("fill", bx, by, bw, bh, 5, 5)
+      col(sc, 0.6); lg.setLineWidth(1); lg.rectangle("line", bx, by, bw, bh, 5, 5)
+      col(sc); lg.printf(label, bx, by + (bh - fontBoxed:getHeight()) / 2, bw, "center")
+    end
   end
   one()
   lg.push(); lg.translate(Art.W, Art.H); lg.rotate(math.pi); one(); lg.pop()
@@ -216,8 +388,54 @@ local LAYOUTS = {
   [7] = { { 84, 108 }, { 156, 108 }, { 120, 158 }, { 84, 214 }, { 156, 214 }, { 84, 296 }, { 156, 296 } },
 }
 
+-- swords or clubs drawn long, fanned out and crossing at the centre of the card,
+-- alternately pointing up and down, with a rosette over the crossing
+local function drawSheaf(c)
+  local suit, n = C.suit(c), C.rank(c)
+  if suit == 3 and ST.sword == "curved" then
+    -- curved swords in mirrored pairs, nested like brackets, hilts at alternate ends
+    local ext, s = 62, 1.18
+    local function sword(x, mirror, down, e)
+      lg.push()
+      lg.translate(x, 200)
+      if down then lg.rotate(math.pi) end
+      lg.scale(mirror and -1 or 1, 1)
+      Art.symbol(3, 0, e * s / 2, s, nil, e)
+      lg.pop()
+    end
+    if n % 2 == 1 then sword(120, false, false, ext) end
+    for j = 1, math.floor(n / 2) do
+      local d = 20 * j - (n % 2 == 0 and 10 or 0)
+      local down = j % 2 == (n % 2)
+      local e = ext - 16 * (j - 1) -- outer pairs shorter: the group makes an oval
+      sword(120 - d, not down, down, e)
+      sword(120 + d, down, down, e)
+    end
+    return
+  end
+  local ext, s = 62, 1.22
+  local spread = 0.17 * (n - 1)
+  for i = 1, n do
+    local a = n == 1 and 0 or (-spread + 2 * spread * (i - 1) / (n - 1))
+    if i % 2 == 0 and suit == 3 then a = a + math.pi end -- swords alternate; clubs all stand upright
+    lg.push()
+    lg.translate(120, 200)
+    lg.rotate(a)
+    Art.symbol(suit, 0, ext * s / 2, s, nil, ext)
+    lg.pop()
+  end
+  col(P.goldD); lg.circle("fill", 120, 200, 11)
+  col(P.gold); lg.circle("fill", 120, 200, 9)
+  for k = 0, 7 do
+    local a = k / 8 * math.pi * 2
+    col(P.red); lg.circle("fill", 120 + math.cos(a) * 5, 200 + math.sin(a) * 5, 2)
+  end
+  col(P.goldL); lg.circle("fill", 120, 200, 2.4)
+end
+
 local function drawPips(c)
   local suit, rank = C.suit(c), C.rank(c)
+  if ST.sheaf and suit >= 3 then return drawSheaf(c) end
   local s = rank <= 3 and 1.35 or 1.12
   if rank >= 6 then s = 0.98 end
   if rank == 7 then s = 0.9 end
@@ -244,9 +462,46 @@ local function laurel(cx, cy, r)
   col(P.red); lg.circle("fill", cx, cy + r + 2, 5)
 end
 
+-- a scroll ribbon across the card, carrying a word
+local function ribbon(text, y, sc)
+  col(sc, 0.9); poly("fill", 30, y + 4, 52, y + 4, 52, y + 26, 30, y + 26)
+  poly("fill", 210, y + 4, 188, y + 4, 188, y + 26, 210, y + 26)
+  col(ST.paper); poly("fill", 30, y + 4, 38, y + 15, 30, y + 26); poly("fill", 210, y + 4, 202, y + 15, 210, y + 26)
+  col(P.goldD); lg.rectangle("fill", 44, y - 2, 152, 28, 4, 4)
+  col(P.goldL); lg.rectangle("fill", 46, y, 148, 24, 3, 3)
+  lg.setFont(fontBanner)
+  local th = fontBanner:getHeight()
+  col(P.ink); lg.printf(text, 46, y + 12 - th / 2, 148, "center")
+end
+
 local function drawAce(c)
   local suit = C.suit(c)
   local sc = Art.SUIT_COLOR[suit]
+  if ST.ace == "burst" then
+    -- rays in the suit colour behind a large symbol
+    for i = 0, 47 do
+      local a = i / 48 * math.pi * 2
+      col(i % 2 == 0 and sc or P.gold, i % 2 == 0 and 0.30 or 0.45)
+      local a1, a2 = a - 0.05, a + 0.05
+      poly("fill", 120, 200, 120 + math.cos(a1) * 100, 200 + math.sin(a1) * 100,
+        120 + math.cos(a2) * 100, 200 + math.sin(a2) * 100)
+    end
+    col(ST.paper); lg.circle("fill", 120, 200, 62)
+    col(sc); lg.setLineWidth(2.5); lg.circle("line", 120, 200, 62)
+    Art.symbol(suit, 120, 200, suit == 2 and 2.3 or 1.9)
+    return
+  elseif ST.ace == "ribbon" then
+    col(sc, 0.08); lg.ellipse("fill", 120, 196, 84, 120)
+    col(P.goldD, 0.6); lg.setLineWidth(1.5); lg.ellipse("line", 120, 196, 84, 120)
+    if suit >= 3 and ST.sheaf then
+      Art.symbol(suit, 120, 196 + 62 * 1.5 / 2 - 4, 1.5, nil, 62)
+    else
+      Art.symbol(suit, 120, 186, 2.3)
+    end
+    -- the ace of coins carries the name of the deck
+    if suit == 2 then ribbon(ST.name:upper(), 296, sc) end
+    return
+  end
   col(sc, 0.10); lg.circle("fill", 120, 200, 92)
   col(P.goldD, 0.7); lg.setLineWidth(1.5); lg.circle("line", 120, 200, 92)
   for i = 0, 35 do
@@ -259,7 +514,10 @@ local function drawAce(c)
 end
 
 ---------------------------------------------------------------- court cards
+local doubleCourt = false -- set while drawing one half of a two-headed court card
+
 local function banner(text, sc)
+  if doubleCourt or ST.courts ~= "full" or ST.indices ~= "box" then return end
   local y = 318
   col(P.redD); poly("fill", 34, y, 52, y, 52, y + 26, 34, y + 26)
   poly("fill", 206, y, 188, y, 188, y + 26, 206, y + 26)
@@ -273,14 +531,16 @@ local function banner(text, sc)
 end
 
 local function panel(sc)
-  col(sc, 0.16); lg.rectangle("fill", 34, 40, 172, 272, 8, 8)
+  if doubleCourt then return end
+  local top = ST.indices == "box" and 40 or 64 -- leave room for corner numerals
+  col(sc, 0.16); lg.rectangle("fill", 34, top, 172, 312 - top, 8, 8)
   col(sc, 0.22); lg.arc("fill", 120, 150, 84, math.pi, math.pi * 2, 30)
   lg.rectangle("fill", 36, 150, 168, 136)
   for i = 0, 5 do
     col(i % 2 == 0 and P.paperD or { 0.8, 0.7, 0.55 }, 0.9)
     lg.rectangle("fill", 35 + i * 28.33, 286, 28.33, 25)
   end
-  col(P.goldD); lg.setLineWidth(2); lg.rectangle("line", 34, 40, 172, 272, 8, 8)
+  col(P.goldD); lg.setLineWidth(2); lg.rectangle("line", 34, top, 172, 312 - top, 8, 8)
 end
 
 local function head(x, y, r, beard)
@@ -414,21 +674,25 @@ local function drawRe(c)
   col(P.ink)
   for y = 166, 262, 14 do lg.rectangle("fill", 118.5, y, 3, 5) end
   for x = 78, 162, 12 do lg.rectangle("fill", x, 276, 3, 5) end
-  -- arms
+  -- arms: the sceptre hand rests low; with kingRaises his left arm (the viewer's right) is raised
+  local raise = ST.kingRaises
+  local sx = raise and 86 or 156 -- the hand holding the sceptre
   lg.setLineWidth(12)
-  col(robe); lg.line(100, 164, 86, 206); lg.line(140, 164, 156, 204)
+  col(robe); lg.line(100, 164, 86, 206)
+  if raise then lg.line(140, 164, 160, 130) else lg.line(140, 164, 156, 204) end
   lg.setLineWidth(1)
-  col(P.skin); lg.circle("fill", 86, 210, 6.5); lg.circle("fill", 156, 208, 6.5)
+  col(P.skin); lg.circle("fill", 86, 210, 6.5)
+  if raise then lg.circle("fill", 162, 126, 6.5) else lg.circle("fill", 156, 208, 6.5) end
   -- mantle shoulders
   col(P.paper); lg.ellipse("fill", 120, 154, 30, 10)
   col(P.ink); for x = 96, 144, 9 do lg.rectangle("fill", x, 152, 2.5, 4) end
   -- scepter
-  col(P.goldD); lg.setLineWidth(4); lg.line(156, 150, 156, 262)
-  col(P.gold); lg.setLineWidth(2.5); lg.line(156, 150, 156, 262)
+  col(P.goldD); lg.setLineWidth(4); lg.line(sx, 150, sx, 262)
+  col(P.gold); lg.setLineWidth(2.5); lg.line(sx, 150, sx, 262)
   lg.setLineWidth(1)
-  col(P.gold); lg.circle("fill", 156, 146, 6)
-  col(P.red); lg.circle("fill", 156, 146, 3)
-  col(P.skin); lg.circle("fill", 156, 208, 6.5)
+  col(P.gold); lg.circle("fill", sx, 146, 6)
+  col(P.red); lg.circle("fill", sx, 146, 3)
+  col(P.skin); lg.circle("fill", sx, raise and 210 or 208, 6.5)
   -- head, hair, crown
   col(P.paperD); lg.arc("fill", 120, 128, 19, math.pi, math.pi * 2); lg.rectangle("fill", 101, 126, 6, 14); lg.rectangle("fill", 133, 126, 6, 14)
   head(120, 130, 16, { 0.82, 0.78, 0.70 })
@@ -443,24 +707,156 @@ local function drawRe(c)
   col(P.goldL); lg.circle("fill", 133.5, 88, 2)
   col(P.red); lg.circle("fill", 111, 110, 2.4); lg.circle("fill", 129, 110, 2.4)
   col(P.blue); lg.circle("fill", 120, 110, 2.8)
-  Art.symbol(suit, 84, 230, 0.75)
+  if raise then
+    Art.symbol(suit, 165, 106, 0.58) -- held up in his left hand
+    col(P.skin); lg.circle("fill", 162, 126, 6.5) -- fingers in front of the suit
+  else
+    Art.symbol(suit, 84, 230, 0.75)
+  end
   banner("RE", sc)
 end
 
 ---------------------------------------------------------------- face & back builders
+-- two-headed court card: the top half of the figure, and the same half turned upside down
+local function drawDouble(fn, c)
+  local suit = C.suit(c)
+  local sc = Art.SUIT_COLOR[suit]
+  local W, H = Art.W, Art.H
+  col(sc, 0.15); lg.rectangle("fill", 34, 40, 172, 320, 8, 8)
+  doubleCourt = true
+  for half = 0, 1 do
+    lg.push()
+    if half == 1 then lg.translate(W, H); lg.rotate(math.pi) end
+    lg.setScissor(34, half == 0 and 40 or H / 2, 172, H / 2 - 40)
+    col(sc, 0.12); lg.arc("fill", 120, 150, 84, math.pi, math.pi * 2, 30)
+    -- enlarge the upper body about the divider so the head sits near the end of the card
+    local k, dx = 1.3, 0
+    if C.rank(c) == 9 then k, dx = 1.15, -14 end -- keep the horse's head on the card
+    lg.translate(120 + dx, H / 2); lg.scale(k); lg.translate(-120, -H / 2)
+    fn(c)
+    lg.setScissor()
+    lg.pop()
+  end
+  doubleCourt = false
+  -- the dividing line, with the suit on either side
+  col(P.goldD); lg.setLineWidth(2.5); lg.line(34, H / 2, 206, H / 2)
+  col(P.gold); lg.setLineWidth(1); lg.line(34, H / 2 - 3, 206, H / 2 - 3); lg.line(34, H / 2 + 3, 206, H / 2 + 3)
+  Art.symbol(suit, 58, H / 2 - 26, 0.5)
+  Art.symbol(suit, W - 58, H / 2 + 26, 0.5, math.pi)
+  col(P.goldD); lg.setLineWidth(2); lg.rectangle("line", 34, 40, 172, 320, 8, 8)
+end
+
+local COURT = { [8] = function(c) return drawFante(c) end, [9] = function(c) return drawCavallo(c) end,
+  [10] = function(c) return drawRe(c) end }
+
 local function drawFace(c)
   template(c)
   local rank = C.rank(c)
   if rank == 1 then drawAce(c)
   elseif rank <= 7 then drawPips(c)
-  elseif rank == 8 then drawFante(c)
-  elseif rank == 9 then drawCavallo(c)
-  else drawRe(c) end
+  elseif ST.courts == "double" then drawDouble(COURT[rank], c)
+  elseif ST.indices == "box" then COURT[rank](c)
+  else
+    -- the picture starts lower to clear the corner numerals; move it down to centre it
+    lg.push(); lg.translate(0, 12); COURT[rank](c); lg.pop()
+  end
   indices(c)
+end
+
+-- the shared edge of every card back: a gold rim, the field colour and fine borders
+local function backFrame(field, inner)
+  local W, H = Art.W, Art.H
+  col(P.goldD); lg.rectangle("fill", 0, 0, W, H, 18, 18)
+  col(field); lg.rectangle("fill", 4, 4, W - 8, H - 8, 15, 15)
+  col(inner or field); lg.rectangle("fill", 16, 16, W - 32, H - 32, 8, 8)
+end
+
+local function backBorders(c1, c2)
+  local W, H = Art.W, Art.H
+  lg.setLineWidth(3); col(c1); lg.rectangle("line", 12, 12, W - 24, H - 24, 10, 10)
+  lg.setLineWidth(1.2); col(c2); lg.rectangle("line", 20, 20, W - 40, H - 40, 6, 6)
+  lg.setLineWidth(1)
+end
+
+-- Napoletane: a blue tartan
+local function drawBackTartan()
+  local W, H = Art.W, Art.H
+  lg.clear(0, 0, 0, 0)
+  backFrame({ 0.10, 0.17, 0.40 }, { 0.12, 0.22, 0.50 })
+  lg.setScissor(16, 16, W - 32, H - 32)
+  for x = 0, W, 30 do
+    col({ 1, 1, 1 }, 0.10); lg.rectangle("fill", x, 0, 12, H)
+    col({ 0.85, 0.15, 0.18 }, 0.55); lg.rectangle("fill", x + 20, 0, 2, H)
+  end
+  for y = 0, H, 30 do
+    col({ 1, 1, 1 }, 0.10); lg.rectangle("fill", 0, y, W, 12)
+    col({ 0.85, 0.15, 0.18 }, 0.55); lg.rectangle("fill", 0, y + 20, W, 2)
+  end
+  for x = 0, W, 30 do
+    for y = 0, H, 30 do
+      col({ 1, 1, 1 }, 0.12); lg.rectangle("fill", x, y, 12, 12)
+    end
+  end
+  lg.setScissor()
+  backBorders({ 0.96, 0.94, 0.88 }, P.gold)
+  -- small oval cartouche
+  col({ 0.08, 0.12, 0.30 }); lg.ellipse("fill", W / 2, H / 2, 46, 30)
+  col({ 0.96, 0.94, 0.88 }); lg.setLineWidth(2.5); lg.ellipse("line", W / 2, H / 2, 46, 30)
+  col(P.gold); lg.setLineWidth(1); lg.ellipse("line", W / 2, H / 2, 40, 24)
+  Art.symbol(2, W / 2, H / 2, 0.55)
+end
+
+-- Piacentine: interlocking rings on terracotta
+local function drawBackRings()
+  local W, H = Art.W, Art.H
+  lg.clear(0, 0, 0, 0)
+  backFrame({ 0.40, 0.14, 0.06 }, { 0.56, 0.22, 0.10 })
+  lg.setScissor(16, 16, W - 32, H - 32)
+  lg.setLineWidth(2)
+  local r = 16
+  for i = -1, 12 do
+    for j = -1, 20 do
+      local x = i * r * 1.25 + ((j % 2 == 0) and 0 or r * 0.625)
+      local y = j * r * 1.1
+      col(P.gold, 0.45); lg.circle("line", x, y, r)
+      col(P.goldL, 0.7); lg.circle("fill", x, y, 1.6)
+    end
+  end
+  lg.setScissor()
+  backBorders(P.gold, P.goldL)
+  flourish(24, 24, 1, 1, P.gold); flourish(W - 24, 24, -1, 1, P.gold)
+  flourish(24, H - 24, 1, -1, P.gold); flourish(W - 24, H - 24, -1, -1, P.gold)
+end
+
+-- Trevigiane: plum diamonds with gold studs
+local function drawBackDiamonds()
+  local W, H = Art.W, Art.H
+  lg.clear(0, 0, 0, 0)
+  backFrame({ 0.22, 0.07, 0.25 }, { 0.32, 0.12, 0.36 })
+  lg.setScissor(16, 16, W - 32, H - 32)
+  local dw, dh = 24, 36
+  for i = -1, 11 do
+    for j = -1, 24 do
+      local x = i * dw + ((j % 2 == 0) and 0 or dw / 2)
+      local y = j * dh / 2
+      if (i + j) % 2 == 0 then
+        col({ 0.42, 0.18, 0.46 }); poly("fill", x, y - dh / 2, x + dw / 2, y, x, y + dh / 2, x - dw / 2, y)
+      end
+      col(P.gold, 0.8); lg.circle("fill", x, y - dh / 2, 1.8)
+    end
+  end
+  lg.setScissor()
+  backBorders(P.gold, P.goldL)
+  col({ 0.18, 0.05, 0.20 }); lg.circle("fill", W / 2, H / 2, 30)
+  col(P.gold); lg.setLineWidth(2.5); lg.circle("line", W / 2, H / 2, 30)
+  Art.symbol(1, W / 2, H / 2, 0.55)
 end
 
 local BACK_D = { 0.38, 0.05, 0.09 }
 local function drawBack()
+  if ST.back == "tartan" then return drawBackTartan() end
+  if ST.back == "rings" then return drawBackRings() end
+  if ST.back == "diamonds" then return drawBackDiamonds() end
   local W, H = Art.W, Art.H
   lg.clear(0, 0, 0, 0)
   col(P.goldD); lg.rectangle("fill", 0, 0, W, H, 18, 18)
@@ -551,10 +947,18 @@ local function render(fn)
 end
 
 function Art.load()
-  fontIndex = lg.newFont(32)
-  fontBanner = lg.newFont(19)
-  for c = 1, 40 do faces[c] = render(function() drawFace(c) end) end
+  fontIndex = fontIndex or lg.newFont(32)
+  fontBanner = fontBanner or lg.newFont(19)
+  fontCorner = fontCorner or lg.newFont(40)
+  fontBoxed = fontBoxed or lg.newFont(26)
+  for c = 1, 40 do
+    local old = faces[c]
+    faces[c] = render(function() drawFace(c) end)
+    if old then old:release() end
+  end
+  local oldBack = back
   back = render(drawBack)
+  if oldBack then oldBack:release() end
 end
 
 -- Changing the window mode can recreate the graphics context and wipe canvas

@@ -14,6 +14,8 @@ local Sfx = require "src.sfx"
 local Music = require "src.music"
 local Portrait = require "src.portrait"
 local Options = require "src.options"
+local Tracker = require "src.tracker"
+local Match = require "src.match"
 
 local Play = {}
 
@@ -27,7 +29,7 @@ local TEAM_COL = { { 0.6, 1, 0.6, 1 }, { 1, 0.65, 0.55, 1 } }
 ---------------------------------------------------------------- table layouts
 local L2 = {
   n = 2,
-  deck = { x = 190, y = 400 },
+  deck = { x = 190, y = 350 },
   piles = { { x = 1120, y = 610 }, { x = 1120, y = 190 } },
   statusY = 500, toastY = 290,
   trickW = CW,
@@ -390,7 +392,8 @@ local function flow()
   local r = g:result()
   local outcome = r == 1 and "w" or (r == 2 and "l" or "d")
   if not AUTOPLAY then Stats.record(Stats.key(S.level, n), outcome) end
-  SwitchScene("result", g, S.level, { n = n, seats = S.seats })
+  if S.match then Match.record(S.match, r) end
+  SwitchScene("result", g, S.level, { n = n, seats = S.seats, match = S.match })
 end
 
 ---------------------------------------------------------------- scene API
@@ -417,7 +420,8 @@ local function chooseTalk(k)
   return false
 end
 
-function Play.enter(level, n)
+-- match: a Match table to continue (see src/match.lua), or nil for a single game
+function Play.enter(level, n, match)
   Music.newSong() -- a different tune for every match
   Music.setPlaying(true)
   n = (n == 4) and 4 or 2
@@ -435,6 +439,7 @@ function Play.enter(level, n)
     hoverIndex = nil,
     humanTalk = {},
     talkOpen = false,
+    match = match,
   }
   S.seats = {}
   for p = 2, n do
@@ -615,6 +620,84 @@ local function drawLegend()
   UI.text("120 in total  ·  61 to win", x, y + h - 22, 13, UI.DIM, "center", w)
 end
 
+-- the card tracker (Options / C): the legend, with each counting card marked by suit
+local TRACK_ROWS = { { 1, "Asso (1)", "11" }, { 3, "Tre (3)", "10" }, { 10, "Re (10)", "4" }, { 9, "Cavallo (9)", "3" }, { 8, "Fante (8)", "2" } }
+
+local function marker(kind, cx, cy)
+  if kind == "out" then
+    lg.setColor(0.95, 0.76, 0.32, 1)
+    lg.circle("fill", cx, cy, 6)
+  elseif kind == "hand" then
+    lg.setColor(0.98, 0.94, 0.84, 1)
+    lg.setLineWidth(2)
+    lg.circle("line", cx, cy, 5.5)
+    lg.setLineWidth(1)
+  else
+    lg.setColor(1, 1, 1, 0.22)
+    lg.circle("fill", cx, cy, 2)
+  end
+end
+
+local function drawTracker()
+  local g = S.game
+  local info = Tracker.summary(g, HUMAN)
+  local x, w, rowH = 18, 320, 19
+  local h = 30 + 24 + 6 * rowH + 50
+  local y = 736 - h
+  UI.panel(x, y, w, h, 0.75)
+  UI.text("CARD TRACKER", x + 12, y + 8, 15, UI.GOLD)
+  UI.text("C hides", x, y + 10, 12, UI.DIM, "right", w - 12)
+  local function colX(s) return x + 172 + (s - 1) * 38 end
+  local hy = y + 30
+  -- the briscola column is shaded
+  lg.setColor(0.86, 0.68, 0.28, 0.16)
+  lg.rectangle("fill", colX(g.trumpSuit) - 17, hy - 2, 34, 24 + 6 * rowH + 4, 6, 6)
+  for s = 1, 4 do Art.symbol(s, colX(s), hy + 10, 0.32) end
+  for i = 1, 6 do
+    local ry = hy + 24 + (i - 1) * rowH
+    if i % 2 == 1 then
+      lg.setColor(1, 1, 1, 0.05)
+      lg.rectangle("fill", x + 6, ry - 1, w - 12, rowH)
+    end
+    local row = TRACK_ROWS[i]
+    if row then
+      UI.text(row[2], x + 14, ry, 16, UI.CREAM)
+      UI.text(row[3], x, ry, 16, UI.GOLD, "right", 140)
+      for s = 1, 4 do marker(info.status[C.id(s, row[1])], colX(s), ry + rowH / 2) end
+    else
+      -- the 0-point cards: how many of each suit are still out (of 5)
+      UI.text("7 6 5 4 2", x + 14, ry, 16, UI.DIM)
+      UI.text("0", x, ry, 16, UI.DIM, "right", 140)
+      for s = 1, 4 do
+        local k = info.low[s]
+        UI.text(tostring(k), colX(s) - 15, ry, 16, k > 0 and UI.CREAM or UI.DIM, "center", 30)
+      end
+    end
+  end
+  local fy = hy + 24 + 6 * rowH + 4
+  UI.text(string.format("%d pts  ·  %d briscol%s still out", info.points, info.trumps,
+    info.trumps == 1 and "a" or "e"), x, fy, 14, UI.CREAM, "center", w)
+  -- key
+  local ky = fy + 22
+  marker("out", x + 44, ky + 7); UI.text("still out", x + 54, ky, 13, UI.DIM)
+  marker("hand", x + 138, ky + 7); UI.text("in your hand", x + 148, ky, 13, UI.DIM)
+  marker("played", x + 248, ky + 7); UI.text("played", x + 256, ky, 13, UI.DIM)
+end
+
+-- running match score, under the briscola panel
+local function drawMatch()
+  local m = S.match
+  if not m then return end
+  UI.panel(18, 118, 230, 74, 0.7)
+  UI.text("MATCH", 30, 126, 15, UI.GOLD)
+  UI.text(Match.label(m.bestOf) .. "  ·  game " .. Match.gameNo(m), 30, 128, 12, UI.DIM, "right", 206)
+  local us = S.n == 4 and "Us" or "You"
+  local them = S.n == 4 and "Them" or (Portrait.SHORT[S.seats[2].portrait.level] or nameOf(2))
+  UI.text(us, 30, 154, 18, UI.CREAM, "left", 90)
+  UI.text(m.wins[1] .. " – " .. m.wins[2], 30 + UI.textWidth(us, 18) + 14, 150, 22, UI.GOLD, "left", 90, true)
+  UI.text(them, 30, 154, 18, UI.CREAM, "right", 206)
+end
+
 local function drawSeats()
   for p = 2, S.n do
     local seat, pos = S.seats[p], S.L.seats[p]
@@ -640,7 +723,8 @@ end
 
 local function drawHud()
   local g = S.game
-  drawLegend()
+  if Options.tracker then drawTracker() else drawLegend() end
+  drawMatch()
   -- trump indicator
   UI.panel(18, 18, 230, 92)
   UI.text("BRISCOLA", 30, 26, 15, UI.GOLD)
@@ -721,7 +805,7 @@ function Play.draw()
     local talk = S.n == 4 and "   ·   T talks" or ""
     UI.ctext("Click a card or press 1–3" .. talk .. "   ·   hold Space to speed up   ·   M " ..
       (Sfx.muted and "unmutes" or "mutes") .. " sound   ·   N music   ·   Q quips " ..
-      (Portrait.quips and "off" or "on"), 640, 776, 14, { 1, 1, 1, 0.45 })
+      (Portrait.quips and "off" or "on") .. "   ·   C tracker", 640, 776, 14, { 1, 1, 1, 0.45 })
   end
 
   -- speech bubbles
@@ -809,6 +893,7 @@ function Play.keypressed(key)
     return
   end
   if key == "t" and canTalk() then S.talkOpen = true return end
+  if key == "c" then Options.toggleTracker() return end
   local n = tonumber(key)
   if n and S.awaiting and n >= 1 and n <= #S.game.hands[HUMAN] then
     S.choice = n

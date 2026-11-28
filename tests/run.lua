@@ -3,6 +3,8 @@ local Game = require "src.game"
 local AI = require "src.ai"
 local AI4 = require "src.ai4"
 local Talk = require "src.talk"
+local Tracker = require "src.tracker"
+local Match = require "src.match"
 
 local passed, failed = 0, 0
 local function check(cond, msg)
@@ -55,6 +57,66 @@ local function unitTests()
     check(g.scores[1] + g.scores[2] == 120, "scores sum to 120")
     check(#g.captured[1] + #g.captured[2] == 40, "all cards captured")
   end
+
+  -- card tracker: statuses, points still out and briscole unseen stay consistent through a game
+  for seed = 1, 30 do
+    local n = (seed % 2 == 0) and 4 or 2
+    local g = Game.new(seed, 1, n)
+    local ok = true
+    local function verify()
+      local s = Tracker.summary(g, 1)
+      local pts, outN, trumps = 0, 0, 0
+      for c = 1, 40 do
+        local st = s.status[c]
+        if st == "out" then
+          pts = pts + C.points(c); outN = outN + 1
+          if C.suit(c) == g.trumpSuit then trumps = trumps + 1 end
+        end
+      end
+      -- what is out = everything not seen: the deck plus the other players' hands
+      local hidden = #g.deck
+      for p = 2, n do hidden = hidden + #g.hands[p] end
+      if outN ~= hidden or pts ~= s.points or trumps ~= s.trumps then ok = false end
+      for _, c in ipairs(g.hands[1]) do if s.status[c] ~= "hand" then ok = false end end
+      for _, c in ipairs(g.played) do if s.status[c] ~= "played" then ok = false end end
+      local low = 0
+      for suit = 1, 4 do low = low + s.low[suit] end
+      local lowOut = 0
+      for c = 1, 40 do if s.status[c] == "out" and C.points(c) == 0 then lowOut = lowOut + 1 end end
+      if low ~= lowOut then ok = false end
+    end
+    verify()
+    while not g:isOver() do
+      local p = g.turn
+      g:play(p, love.math.random(#g.hands[p]))
+      verify()
+      if #g.table == n then g:resolve(); g:drawPhase(); verify() end
+    end
+    local s = Tracker.summary(g, 1)
+    check(ok and s.points == 0 and s.trumps == 0, "tracker stays consistent through a game (seed " .. seed .. ")")
+  end
+  local g0 = Game.new(7, 1)
+  local s0 = Tracker.summary(g0, 1)
+  local handPts = 0
+  for _, c in ipairs(g0.hands[1]) do handPts = handPts + C.points(c) end
+  check(s0.points == 120 - handPts, "at the deal, everything but your hand is still out")
+
+  -- match play
+  check(Match.new(1) == nil and Match.new(nil) == nil, "a single game is not a match")
+  local m = Match.new(3)
+  check(m.need == 2 and Match.gameNo(m) == 1 and Match.winner(m) == nil, "best of 3 needs 2 wins")
+  Match.record(m, 1); Match.record(m, 0)
+  check(Match.winner(m) == nil and Match.gameNo(m) == 3, "a draw counts for neither side")
+  Match.record(m, 2)
+  check(Match.winner(m) == nil, "1-1 is not decided")
+  Match.record(m, 2)
+  check(Match.winner(m) == 2 and m.wins[1] == 1 and m.wins[2] == 2, "2-1 decides the match")
+  local m5 = Match.new(5)
+  for _ = 1, 2 do Match.record(m5, 1) end
+  check(Match.winner(m5) == nil, "best of 5: 2 wins is not enough")
+  Match.record(m5, 1)
+  check(Match.winner(m5) == 1, "best of 5: 3 wins decides it")
+  check(Match.label(1) == "Single game" and Match.label(3) == "Best of 3", "match labels")
 
   -- determinization consistency
   local g = Game.new(42, 2)

@@ -5,9 +5,16 @@ local UI = require "src.ui"
 local AI = require "src.ai"
 local Stats = require "src.stats"
 local Portrait = require "src.portrait"
+local Match = require "src.match"
 
 local Result = {}
-local game, level, buttons, t, counting, opp, partner, n
+local game, level, buttons, t, counting, opp, partner, n, match
+
+-- Enter / Play again: the next game of the match, a new match of the same length, or another single game
+local function again()
+  if match and not Match.winner(match) then SwitchScene("play", level, n, match)
+  else SwitchScene("play", level, n, match and Match.new(match.bestOf)) end
+end
 
 local function countingCards(list)
   local r = {}
@@ -19,23 +26,25 @@ local function countingCards(list)
   return r
 end
 
--- ctx: { n = 2|4, seats = { [p] = { portrait = , name = } } } from the play scene
+-- ctx: { n = 2|4, seats = { [p] = { portrait = , name = } }, match = Match or nil } from the play scene
 function Result.enter(g, lvl, ctx)
   game, level, t = g, lvl, 0
   ctx = ctx or {}
   n = ctx.n or 2
+  match = ctx.match
   local seats = ctx.seats or {}
   opp = seats[2] and seats[2].portrait or Portrait.new(lvl)
   partner = (n == 4 and seats[3]) and seats[3].portrait or nil
   Result.others = (n == 4 and seats[4]) and seats[4].portrait or nil
   local r = g:result()
+  local mw = match and Match.winner(match)
   if r == 2 then opp:event("gameWon") elseif r == 1 then opp:event("gameLost") else opp:setBase("neutral") end
   if partner then
     if r == 1 then partner:event("gameWon") elseif r == 2 then partner:event("gameLost") else partner:setBase("neutral") end
   end
   counting = { countingCards(g.captured[1]), countingCards(g.captured[2]) }
   buttons = {
-    UI.button("Play again", 640 - 250, 708, 230, 56, function() SwitchScene("play", level, n) end, { size = 24, color = { 0.16, 0.38, 0.20 } }),
+    UI.button((match and not mw) and "Next game" or (match and "New match" or "Play again"), 640 - 250, 708, 230, 56, again, { size = 24, color = { 0.16, 0.38, 0.20 } }),
     UI.button("Main menu", 640 + 20, 708, 230, 56, function() SwitchScene("menu") end, { size = 24 }),
   }
 end
@@ -62,6 +71,9 @@ function Result.draw()
   if r == 1 then title, color = n == 4 and "Your team wins!" or "You win!", { 0.65, 1, 0.6, 1 }
   elseif r == 2 then title, color = them .. (n == 4 and " win" or " wins"), { 1, 0.6, 0.5, 1 }
   else title, color = "A draw — 60 each", UI.GOLD end
+  local mw = match and Match.winner(match)
+  if mw == 1 then title, color = n == 4 and "Your team wins the match!" or "You win the match!", { 0.65, 1, 0.6, 1 }
+  elseif mw == 2 then title, color = them .. (n == 4 and " win the match" or " wins the match"), { 1, 0.6, 0.5, 1 } end
   local pop = math.min(1, t * 3)
   UI.ctext(title, 640, 30 + (1 - pop) * 20, 64, { color[1], color[2], color[3], pop }, true)
   local us = n == 4 and ("You & " .. short(partner)) or "You"
@@ -74,6 +86,11 @@ function Result.draw()
     info = "Ended early — " .. unplayed .. " cards left unplayed   ·   " .. info
   end
   UI.ctext(info, 640, 158, 16, UI.DIM)
+  if match then
+    local line = string.format("%s  ·  game %d   ·   Match:  %s %d  –  %d %s", Match.label(match.bestOf),
+      Match.gameNo(match) - 1, n == 4 and "Your team" or "You", match.wins[1], match.wins[2], them)
+    UI.ctext(line, 640, 184, 18, UI.GOLD)
+  end
 
   local rows
   if n == 4 then
@@ -119,7 +136,7 @@ function Result.mousepressed(x, y, b)
 end
 
 function Result.keypressed(key)
-  if key == "return" or key == "space" then SwitchScene("play", level, n)
+  if key == "return" or key == "space" then again()
   elseif key == "escape" then SwitchScene("menu") end
 end
 

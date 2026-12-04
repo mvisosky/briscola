@@ -7,6 +7,7 @@ local SETTINGS = "settings.txt"
 Sfx.muted = false
 Sfx.volume = 1 -- master sound-effect level, set from Options
 
+-- fixed seed, so the sounds are synthesized identically every run
 local rng = love.math.newRandomGenerator(1234)
 local function noise() return rng:random() * 2 - 1 end
 
@@ -36,6 +37,7 @@ local function toSoundData(buf, gain)
   return sd
 end
 
+-- silent sample buffer `dur` seconds long
 local function zeros(dur)
   local b = {}
   for i = 1, math.floor(dur * RATE) do b[i] = 0 end
@@ -112,6 +114,7 @@ local function makeShuffle()
 end
 
 ---------------------------------------------------------------- playback
+-- several copies of one sound, so quick repeats can overlap
 local function pool(sd, n)
   local p = { idx = 0 }
   local base = love.audio.newSource(sd, "static")
@@ -120,6 +123,7 @@ local function pool(sd, n)
   return p
 end
 
+-- synthesize the sounds and restore the saved mute setting
 function Sfx.load()
   if not love.audio then return end
   pools.play = pool(makePlay(), 4)
@@ -143,6 +147,7 @@ function Sfx.play(name, volume)
   src:play()
 end
 
+-- mute stops all audio at once; the choice is saved
 function Sfx.toggleMute()
   Sfx.muted = not Sfx.muted
   if Sfx.muted then love.audio.stop() end

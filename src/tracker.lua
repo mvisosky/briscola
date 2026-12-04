@@ -19,6 +19,7 @@ end
 -- { status, points = points still out, trumps = briscole still out, low = { [suit] = 0-point cards out } }
 function Tracker.summary(g, p)
   local st = Tracker.status(g, p)
+  -- tally everything the player has not yet seen
   local pts, trumps, low = 0, 0, { 0, 0, 0, 0 }
   for c = 1, 40 do
     if st[c] == "out" then

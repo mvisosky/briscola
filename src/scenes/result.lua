@@ -1,3 +1,5 @@
+-- Result screen: final score, each side's counting cards, match standing and the
+-- opponents' parting reactions.
 local lg = love.graphics
 local C = require "src.cards"
 local Art = require "src.art"
@@ -16,6 +18,7 @@ local function again()
   else SwitchScene("play", level, n, match and Match.new(match.bestOf)) end
 end
 
+-- the cards worth points, most valuable first
 local function countingCards(list)
   local r = {}
   for _, c in ipairs(list) do if C.points(c) > 0 then r[#r + 1] = c end end
@@ -49,6 +52,7 @@ function Result.enter(g, lvl, ctx)
   }
 end
 
+-- animate portraits and buttons (in autoplay: screenshot, then quit)
 function Result.update(dt)
   t = t + dt
   opp:update(dt)
@@ -62,8 +66,10 @@ function Result.update(dt)
   for _, b in ipairs(buttons) do b:update(dt) end
 end
 
+-- short opponent name for headings
 local function short(pt) return Portrait.SHORT[pt.level] or pt:name() end
 
+-- headline, score line, info lines, the two card rows, portraits and buttons
 function Result.draw()
   local r = game:result()
   local title, color
@@ -80,6 +86,7 @@ function Result.draw()
   UI.ctext(string.format("%s  %d   —   %d  %s", us, game.scores[1], game.scores[2], them), 640, 112, 34, UI.CREAM, true)
   local key = Stats.key(level, n)
   local info = (n == 4 and "2 vs 2   ·   " or "") .. AI.LABELS[level] .. " difficulty   ·   " .. Stats.line(key)
+  -- cards still in the deck or hands mean the game was ended early
   local unplayed = #game.deck
   for p = 1, game.n do unplayed = unplayed + #game.hands[p] end
   if unplayed > 0 then
@@ -112,6 +119,7 @@ function Result.draw()
       local step = math.min(w + 8, 1080 / math.max(1, k))
       local x0 = 640 - step * (k - 1) / 2
       for i, c in ipairs(cards) do
+        -- cards slide and fade in one after another
         local appear = math.min(1, math.max(0, (t - 0.2 - i * 0.04) * 5))
         Art.drawCard(c, x0 + (i - 1) * step, y + (1 - appear) * 30, w, 0, true, { alpha = appear })
       end
@@ -131,6 +139,7 @@ function Result.draw()
   for _, b in ipairs(buttons) do b:draw() end
 end
 
+-- input: buttons, Enter/Space to play again, Esc for the menu
 function Result.mousepressed(x, y, b)
   for _, btn in ipairs(buttons) do if btn:mousepressed(x, y, b) then return end end
 end

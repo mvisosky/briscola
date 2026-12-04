@@ -1,9 +1,11 @@
--- Computer opponents: easy, medium, hard
+-- Computer opponents for 1 vs 1: easy, medium, hard and insane
+-- Every AI takes (game, seat) and returns the index in that seat's hand of the card to play.
 local C = require "src.cards"
 
 local AI = {}
 local rand = love.math.random
 
+-- is card c of the briscola suit in game g?
 local function isTrump(c, g) return C.suit(c) == g.trumpSuit end
 
 -- Cost of throwing away a card that won't win (lower = better to discard)
@@ -24,6 +26,7 @@ local function leadCost(c, g)
   return v
 end
 
+-- index of the card in `hand` with the lowest score f(card)
 local function argmin(hand, f)
   local best, bi = math.huge, 1
   for i, c in ipairs(hand) do
@@ -34,6 +37,8 @@ local function argmin(hand, f)
 end
 
 ---------------------------------------------------------------- medium
+-- Rule-based player: leads its least valuable card; when following, decides whether the
+-- trick is worth winning and with what, otherwise discards.
 function AI.medium(g, p)
   local hand = g.hands[p]
   if #hand == 1 then return 1 end
@@ -43,6 +48,7 @@ function AI.medium(g, p)
 
   local led = g.table[1].c
   local trickPts = C.points(led)
+  -- near the end there is less reason to hold big trumps back
   local lateGame = #g.deck <= 4
 
   -- 1) win with a same-suit card: take the most points doing it
@@ -65,9 +71,11 @@ function AI.medium(g, p)
     end
   end
 
+  -- the card it would give up if it lets the trick go
   local discard = argmin(hand, function(c) return discardCost(c, g) end)
   local discardPts = C.points(hand[discard])
 
+  -- spend the trump only if the trick is rich enough, or discarding would cost more
   if cheapTrump then
     local tc = hand[cheapTrump]
     local bigTrump = C.rank(tc) == 1 or C.rank(tc) == 3
@@ -80,6 +88,7 @@ function AI.medium(g, p)
 end
 
 ---------------------------------------------------------------- easy
+-- Mostly random; sometimes grabs a rich trick with a non-trump card.
 function AI.easy(g, p)
   local hand = g.hands[p]
   if #g.table == 1 and rand() < 0.3 then
@@ -95,6 +104,7 @@ end
 
 ---------------------------------------------------------------- hard
 -- Exact search when everything is known (deck empty). Returns value (me - opp), best index.
+-- Alpha-beta search over clones of the game; `me` maximises the score difference.
 local function minimax(g, me, alpha, beta)
   if g:isOver() then return g.scores[me] - g.scores[3 - me] end
   local p = g.turn
@@ -102,6 +112,7 @@ local function minimax(g, me, alpha, beta)
   local maximizing = (p == me)
   local best = maximizing and -math.huge or math.huge
   local bestI = 1
+  -- try each card on a copy of the game
   for i = 1, #hand do
     local g2 = g:clone()
     g2:play(p, i)
@@ -135,6 +146,7 @@ end
 
 -- Build a full-information world consistent with what player `me` knows.
 function AI.determinize(g, me)
+  -- cards `me` has seen are fixed; all others are shuffled into the opponent's hand and deck
   local opp = 3 - me
   local known = {}
   for _, c in ipairs(g.hands[me]) do known[c] = true end
@@ -148,6 +160,7 @@ function AI.determinize(g, me)
   local w = g:clone()
   local k = 1
   for i = 1, #w.hands[opp] do w.hands[opp][i] = pool[k]; k = k + 1 end
+  -- the face-up briscola stays at the bottom of the pile
   if deckN > 0 then
     w.deck[1] = g.trumpCard
     for i = 2, deckN do w.deck[i] = pool[k]; k = k + 1 end
@@ -159,6 +172,8 @@ end
 AI.HARD_SAMPLES = 120
 
 -- yieldFn (optional) is called periodically so a coroutine can spread work over frames
+-- Monte Carlo player: tries every card in many sampled worlds and picks the one with the
+-- best total score difference. With an empty deck it searches the real position exactly.
 function AI.hard(g, p, yieldFn)
   local hand = g.hands[p]
   if #hand == 1 then return 1 end
@@ -168,6 +183,7 @@ function AI.hard(g, p, yieldFn)
   end
   local totals = {}
   for i = 1, #hand do totals[i] = 0 end
+  -- every move is tested against the same world, so the comparison is fair
   for s = 1, AI.HARD_SAMPLES do
     local world = AI.determinize(g, p)
     for i = 1, #hand do
@@ -187,6 +203,7 @@ end
 
 ---------------------------------------------------------------- insane
 -- Precomputed card tables for the fast solver
+-- card points, strength and suit as flat arrays: faster than calling into C in hot loops
 local PTS, STR, SUIT = {}, {}, {}
 for c = 1, 40 do PTS[c], STR[c], SUIT[c] = C.points(c), C.strength(c), C.suit(c) end
 
@@ -194,6 +211,9 @@ local function copy(t) local r = {} for i = 1, #t do r[i] = t[i] end return r en
 
 -- (1) Fast exact solver for a fully known world, using in-place make/unmake
 -- instead of cloning. Returns the points (me - opponent) still to be won from here.
+-- Solver state shared by the recursion: hands, deck, trump suit and the seat being scored.
+-- search() arguments: seat to move, led card (nil when leading) and its player, the
+-- alpha-beta window, and (at the root only) a table to receive every move's value.
 local SH, SD, STS, SME = {}, nil, nil, nil
 local function search(turn, lead, leadP, alpha, beta, out)
   local hand = SH[turn]
@@ -203,9 +223,11 @@ local function search(turn, lead, leadP, alpha, beta, out)
   local best = maximizing and -1000 or 1000
   for i = 1, n do
     local c = hand[i]
+    -- "make": remove card i by moving the last card into its slot
     local last = hand[n]
     hand[i] = last; hand[n] = nil
     local v
+    -- leading: the other player answers
     if lead == nil then
       v = search(3 - turn, c, turn, alpha, beta)
     else
@@ -213,6 +235,7 @@ local function search(turn, lead, leadP, alpha, beta, out)
       if SUIT[c] == SUIT[lead] then w = (STR[c] > STR[lead]) and turn or leadP
       elseif SUIT[c] == STS then w = turn
       else w = leadP end
+      -- following: score the trick, draw (winner first), search on, then undo the draw
       local pts = PTS[c] + PTS[lead]
       local gain = (w == SME) and pts or -pts
       local dn = #SD
@@ -227,6 +250,7 @@ local function search(turn, lead, leadP, alpha, beta, out)
         v = gain + search(w, nil, nil, alpha - gain, beta - gain)
       end
     end
+    -- "unmake": put the card back where it was
     hand[n] = last; hand[i] = c
     if out then
       out[i] = v -- root: exact value of every move, no pruning
@@ -243,6 +267,7 @@ local function search(turn, lead, leadP, alpha, beta, out)
   return best
 end
 
+-- Copy a world into the solver state; returns the card already led (and who led it), if any.
 local function loadSolver(w, me)
   SH[1], SH[2] = copy(w.hands[1]), copy(w.hands[2])
   SD, STS, SME = copy(w.deck), w.trumpSuit, me
@@ -268,10 +293,12 @@ end
 
 -- (2) Card-tracking playout policy: Medium's judgement plus knowledge of
 -- which stronger cards and trumps are still unaccounted for.
+-- Only leading differs from Medium: it also cashes point cards that can no longer be beaten.
 function AI.smart(g, p)
   local hand = g.hands[p]
   if #hand == 1 then return 1 end
   if #g.table == 1 then return AI.medium(g, p) end
+  -- `gone`: cards the opponent cannot be holding, from this player's point of view
   local ts = g.trumpSuit
   local gone = {}
   for _, c in ipairs(g.played) do gone[c] = true end
@@ -298,9 +325,12 @@ end
 -- (3) Opponent reading: how likely is this hidden hand, given how the opponent
 -- has actually played? Rebuild their hand backwards through the public history and
 -- score each of their past choices against a "sensible player" model.
+-- dummy decks of every size: the opponent model only needs the number of cards left
 local EMPTY_DECKS = {}
 for n = 0, 40 do local d = {} for i = 1, n do d[i] = 0 end EMPTY_DECKS[n] = d end
 
+-- Returns a weight for the guessed hand: the product, over the opponent's past plays, of
+-- (1 - eps) when the play matches what Medium would have done and a share of eps otherwise.
 local function likelihood(history, opp, oppHand, trumpSuit, eps)
   if not history or #history == 0 then return 1 end
   local hand = copy(oppHand)
@@ -338,6 +368,7 @@ AI.INSANE = {
   eps = 0.6,        -- how often the opponent model allows a "non-sensible" play
 }
 
+-- Play a sampled world forward with `policy` until the deck is small enough to solve exactly.
 local function playoutValue(w, me, opts, policy)
   while true do
     if w:isOver() then return w.scores[me] - w.scores[3 - me] end
@@ -348,6 +379,8 @@ local function playoutValue(w, me, opts, policy)
   end
 end
 
+-- Time-limited version of the Monte Carlo player, with weighted worlds, a better playout
+-- policy and an early switch to the exact solver. `opts` defaults to AI.INSANE.
 function AI.insane(g, p, yieldFn, opts)
   opts = opts or AI.INSANE
   local hand = g.hands[p]
@@ -359,10 +392,12 @@ function AI.insane(g, p, yieldFn, opts)
     return bi
   end
   local policy = opts.policy == "smart" and AI.smart or AI.medium
+  -- weighted sum of each move's value over all sampled worlds
   local totals = {}
   for i = 1, #hand do totals[i] = 0 end
   local getTime = love.timer.getTime
   local start = getTime()
+  -- `slice` is when the current burst of work began; `spent` is the time used before it
   local spent, slice = 0, start
   local samples = 0
   local function elapsed()
@@ -410,6 +445,7 @@ end
 AI.LEVELS = { "easy", "medium", "hard", "insane" }
 AI.LABELS = { easy = "Easy", medium = "Medium", hard = "Hard", insane = "Insane" }
 
+-- Entry point for 1 vs 1: dispatch on the difficulty level.
 function AI.choose(g, p, level, yieldFn)
   if level == "easy" then return AI.easy(g, p) end
   if level == "medium" then return AI.medium(g, p) end

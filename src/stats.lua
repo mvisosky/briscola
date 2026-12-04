@@ -3,6 +3,7 @@
 local Stats = {}
 local FILE = "stats.lua"
 
+-- start every record at zero; load() overwrites these with saved values
 local LEVELS = { "easy", "medium", "hard", "insane" }
 Stats.KEYS = {}
 Stats.data = {}
@@ -19,6 +20,8 @@ function Stats.key(level, n)
   return (n == 4 and "team_" or "") .. level
 end
 
+-- Read the saved record. The file is Lua source, run with an empty environment so it
+-- cannot call anything; bad or missing data is ignored.
 function Stats.load()
   if not love.filesystem.getInfo(FILE) then return end
   local ok, chunk = pcall(love.filesystem.load, FILE)
@@ -33,6 +36,7 @@ function Stats.load()
   end
 end
 
+-- write the record back out as a Lua table
 function Stats.save()
   local parts = { "return {\n" }
   for _, k in ipairs(Stats.KEYS) do
@@ -50,6 +54,7 @@ function Stats.record(key, outcome)
   Stats.save()
 end
 
+-- one-line summary for the menu and result screen
 function Stats.line(key)
   local r = Stats.data[key]
   return string.format("Won %d  ·  Lost %d  ·  Drawn %d", r.w, r.l, r.d)

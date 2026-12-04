@@ -26,6 +26,7 @@ end
 -- number of the game being played (once a game is recorded, the number of the next one)
 function Match.gameNo(m) return m.wins[1] + m.wins[2] + m.draws + 1 end
 
+-- display name for a match length
 function Match.label(bestOf)
   return (not bestOf or bestOf <= 1) and "Single game" or ("Best of " .. bestOf)
 end

@@ -5,6 +5,7 @@ local C = require "src.cards"
 
 local Talk = {}
 
+-- every kind of statement, in talk-menu order
 Talk.KINDS = { "ace", "three", "trumps", "none", "carico", "load", "low" }
 
 -- what the speaker says, shown in their speech bubble
@@ -29,8 +30,10 @@ Talk.MENU = {
   low = { "Liscio! Play low", "don't waste points on this trick" },
 }
 
+-- kinds that state a fact about the speaker's hand (the others are requests)
 Talk.CLAIM = { ace = true, three = true, trumps = true, none = true, carico = true }
 
+-- a "carico" is a non-trump Asso or Tre, the big point cards
 local function isCarico(c, ts)
   local r = C.rank(c)
   return (r == 1 or r == 3) and C.suit(c) ~= ts

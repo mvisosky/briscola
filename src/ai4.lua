@@ -13,13 +13,16 @@ local Talk = require "src.talk"
 local AI4 = {}
 local rand = love.math.random
 
+-- card data as flat arrays for speed, and the team of each seat
 local PTS, STR, SUIT = {}, {}, {}
 for c = 1, 40 do PTS[c], STR[c], SUIT[c] = C.points(c), C.strength(c), C.suit(c) end
 local TEAM = { 1, 2, 1, 2 }
 
+-- the seat opposite: 1 <-> 3, 2 <-> 4
 local function partnerOf(p) return (p + 1) % 4 + 1 end
 AI4.partnerOf = partnerOf
 
+-- cost of throwing a card away, and of leading it (lower = more willing)
 local function discardCost(c, ts)
   local v = PTS[c] * 3 + STR[c] * 0.25
   if SUIT[c] == ts then v = v + 12 + STR[c] end
@@ -36,6 +39,7 @@ local function leadCost(c, ts)
   return v
 end
 
+-- index of the card in `hand` with the lowest score f(card)
 local function argmin(hand, f)
   local best, bi = math.huge, 1
   for i, c in ipairs(hand) do
@@ -108,6 +112,8 @@ end
 AI4.partnerRequest = partnerRequest
 
 ---------------------------------------------------------------- medium
+-- Team-aware rules: help the partner when their side is winning the trick, otherwise
+-- decide whether it is worth taking.
 function AI4.medium(g, p)
   local hand = g.hands[p]
   if #hand == 1 then return 1 end
@@ -118,6 +124,7 @@ function AI4.medium(g, p)
   end
   local bestP, bestC = g:trickWinner()
   local trickPts = g:trickPoints()
+  -- last to play: whatever wins now wins the trick
   local last = (n == 3)
   local req = partnerRequest(g, p)
   local lateGame = #g.deck <= 4
@@ -142,6 +149,7 @@ function AI4.medium(g, p)
   end
   if bestSame and (last or trickPts + bestSamePts >= 2) then return bestSame end
 
+  -- otherwise look for the cheapest trump that would take the trick
   local cheapTrump, cheapTrumpCost = nil, math.huge
   for i, c in ipairs(hand) do
     if SUIT[c] == ts and C.beats(c, bestC, ts) then
@@ -164,6 +172,7 @@ function AI4.medium(g, p)
 end
 
 ---------------------------------------------------------------- easy
+-- plays the Medium move about a third of the time, a random card otherwise
 function AI4.easy(g, p)
   if rand() < 0.35 then return AI4.medium(g, p) end
   return rand(#g.hands[p])
@@ -176,6 +185,8 @@ local SH = { {}, {}, {}, {} }
 local TC, TP = {}, {}
 local STS, STEAM
 
+-- Alpha-beta over the remaining tricks. `ply` counts cards played so far in TC/TP and
+-- `tn` is how many are on the table; `out`, at the root, receives every move's value.
 local function search(turn, ply, tn, alpha, beta, out)
   local hand = SH[turn]
   local n = #hand
@@ -188,9 +199,11 @@ local function search(turn, ply, tn, alpha, beta, out)
     hand[i] = last; hand[n] = nil
     TC[ply + 1], TP[ply + 1] = c, turn
     local v
+    -- trick still open: pass to the next seat
     if tn < 3 then
       v = search(turn % 4 + 1, ply + 1, tn + 1, alpha, beta)
     else
+      -- fourth card: find the winner, score the trick and let the winner lead
       local s = ply - 2
       local bc, bw = TC[s], TP[s]
       local pts = PTS[bc]
@@ -222,6 +235,7 @@ local function search(turn, ply, tn, alpha, beta, out)
   return best
 end
 
+-- Copy a world into the solver state for `team`; returns the number of cards on the table.
 local function loadSolver(w, team)
   assert(#w.deck == 0, "solver needs an empty deck")
   for p = 1, 4 do
@@ -289,6 +303,7 @@ local function constraints(g, me)
 end
 AI4.constraints = constraints
 
+-- number of cards in `list` matching predicate f
 local function countIf(list, f, ts)
   local n = 0
   for _, c in ipairs(list) do if f(c, ts) then n = n + 1 end end
@@ -296,6 +311,7 @@ local function countIf(list, f, ts)
 end
 local function isTrump(c, ts) return SUIT[c] == ts end
 
+-- Does a sampled world agree with every claim made at the table?
 local function consistent(w, cons)
   local ts = w.trumpSuit
   for _, k in ipairs(cons.counts) do
@@ -314,6 +330,7 @@ end
 -- A full-information world consistent with what seat `me` knows and has heard.
 function AI4.determinize(g, me, cons)
   cons = cons or constraints(g, me)
+  -- cards that are already accounted for and must not be dealt at random
   local known = {}
   for _, c in ipairs(g.hands[me]) do known[c] = true end
   for _, c in ipairs(g.played) do known[c] = true end
@@ -329,6 +346,7 @@ function AI4.determinize(g, me, cons)
   local pool = {}
   for c = 1, 40 do if not known[c] then pool[#pool + 1] = c end end
   local w
+  -- rejection sampling: redeal until the claims fit (at most 40 tries)
   for _ = 1, 40 do
     C.shuffle(pool, rand)
     w = g:clone()
@@ -352,6 +370,7 @@ function AI4.determinize(g, me, cons)
 end
 
 ---------------------------------------------------------------- hard / insane
+-- Finish a sampled world with Medium players, solving exactly once the deck runs out.
 local function playout(w, team)
   while true do
     if w:isOver() then return w.scores[team] - w.scores[3 - team] end
@@ -362,9 +381,12 @@ local function playout(w, team)
   end
 end
 
+-- Hard uses a fixed number of samples, Insane a thinking-time budget in seconds
 AI4.HARD = { samples = 150 }
 AI4.INSANE = { budget = 0.9 }
 
+-- Monte Carlo player: totals each move's value for its team over many sampled worlds.
+-- `yieldFn`, if given, is called regularly so a coroutine can spread the work over frames.
 function AI4.sample(g, p, yieldFn, opts)
   local hand = g.hands[p]
   if #hand == 1 then return 1 end
@@ -411,6 +433,7 @@ function AI4.sample(g, p, yieldFn, opts)
 end
 
 ---------------------------------------------------------------- choosing & talking
+-- Entry point for 2 vs 2: returns the hand index to play at the given difficulty.
 function AI4.choose(g, p, level, yieldFn)
   local hand = g.hands[p]
   if #hand == 1 then return 1 end
@@ -426,6 +449,7 @@ function AI4.choose(g, p, level, yieldFn)
   return AI4.sample(g, p, yieldFn, AI4.HARD)
 end
 
+-- has seat p said `kind` within the last `tricks` tricks?
 local function saidRecently(g, p, kind, tricks)
   for k = #g.talk, 1, -1 do
     local t = g.talk[k]
@@ -453,6 +477,7 @@ function AI4.speak(g, p, idx, level)
     return true
   end
 
+  -- Easy only blurts out the occasional true claim
   if level == "easy" then
     if rand() < 0.2 then
       local opts = {}

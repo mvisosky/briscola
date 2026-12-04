@@ -1,3 +1,5 @@
+-- Main menu: difficulty buttons with opponent portraits, game mode and match length,
+-- and the How to play panel.
 local lg = love.graphics
 local C = require "src.cards"
 local Art = require "src.art"
@@ -17,6 +19,7 @@ local MATCH_FILE = "match.txt"
 Menu.players = nil -- 2 or 4, remembered between sessions
 Menu.bestOf = nil  -- 1 (single game), 3 or 5, remembered between sessions
 
+-- How to play text for 1 vs 1 and for 2 vs 2
 local RULES = {
   "Briscola uses a 40-card Italian deck in four suits: Coppe (cups), Denari (coins), Spade (swords) and Bastoni (clubs).",
   "Each player holds 3 cards. One card is turned face up under the deck. Its suit is the briscola (trump) for the whole game.",
@@ -37,6 +40,7 @@ local RULES4 = {
   "Talk is open: everyone hears it, opponents included, and the computer players talk to their partners too. Announced trumps stay on show under the player's name until played.",
 }
 
+-- begin a game at the chosen difficulty with the current mode and match length
 local function start(level) SwitchScene("play", level, Menu.players, Match.new(Menu.bestOf)) end
 
 -- single game -> best of 3 -> best of 5 -> single game
@@ -48,11 +52,14 @@ local function cycleMatch()
   pcall(love.filesystem.write, MATCH_FILE, tostring(Menu.bestOf))
 end
 
+-- choose 2 or 4 players and remember it
 local function setPlayers(n)
   Menu.players = n
   pcall(love.filesystem.write, MODE_FILE, tostring(n))
 end
 
+-- Create all buttons. Called again whenever the mode or match length changes, because
+-- their labels and colours depend on both.
 local function build()
   local bw, bh, gap = 262, 96, 14
   local x0 = 640 - (bw * 4 + gap * 3) / 2
@@ -68,6 +75,7 @@ local function build()
     else
       face = lvl
     end
+    -- portraits are reused across rebuilds
     local who = portraits[face] or Portrait.new(face)
     portraits[face] = who
     sub = sub or who:name()
@@ -92,6 +100,7 @@ local function build()
   }
 end
 
+-- on first entry, restore the saved mode and match length
 function Menu.enter()
   Music.setPlaying(true)
   t = 0
@@ -111,6 +120,7 @@ function Menu.enter()
   closeButton = UI.button("Close", 640 - 90, 690, 180, 48, function() showRules = false end, { size = 20 })
 end
 
+-- animate the buttons and portraits (only the Close button while the rules are open)
 function Menu.update(dt)
   t = t + dt
   if showRules then closeButton:update(dt) return end
@@ -126,6 +136,7 @@ function Menu.update(dt)
   end
 end
 
+-- title, animated aces, buttons with records, and the rules overlay if open
 function Menu.draw()
   -- fanned aces
   local cards = { C.id(1, 1), C.id(2, 1), C.id(3, 1), C.id(4, 1) }
@@ -162,6 +173,7 @@ function Menu.draw()
       lg.setColor(UI.GOLD)
       lg.circle("fill", 214, y + 12, 4)
       UI.text(line, 232, y, 19, UI.CREAM, "left", 840)
+      -- measure the wrapped text to know where the next rule starts
       local _, wrapped = UI.font(19):getWrap(line, 840 * UI.scale)
       y = y + #wrapped * UI.textHeight(19) + 14
     end
@@ -169,12 +181,14 @@ function Menu.draw()
   end
 end
 
+-- clicks go to the rules panel when it is open
 function Menu.mousepressed(x, y, b)
   if showRules then closeButton:mousepressed(x, y, b) return end
   for _, btn in ipairs(buttons) do if btn:mousepressed(x, y, b) then return end end
   for _, btn in ipairs(modeButtons) do if btn:mousepressed(x, y, b) then return end end
 end
 
+-- 1-4 start a game; Tab, B and O change settings; Esc closes the rules or quits
 function Menu.keypressed(key)
   if showRules then
     if key == "escape" or key == "return" then showRules = false end

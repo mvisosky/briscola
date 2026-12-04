@@ -44,6 +44,8 @@ local function ellipsePts(cx, cy, rx, ry, a0, a1, n)
   return pts
 end
 
+-- Each character defines colours, optional face tweaks (base expression, mouthY, nose, skew,
+-- browR), drawing layers (back, body, front, hair) and speech lines per game event.
 CHARS.easy = {
   name = "Nonna Rosa", blurb = "Plays mostly at random",
   bg = { 0.55, 0.24, 0.30 }, skin = { 0.97, 0.82, 0.71 }, skinD = { 0.80, 0.60, 0.50 },
@@ -228,6 +230,7 @@ CHARS.insane = {
 ---------------------------------------------------------------- quips setting
 local QUIP_FILE = "quips.txt"
 Portrait.quips = true
+-- the quips on/off setting is remembered between sessions
 function Portrait.loadSettings()
   if love.filesystem.getInfo(QUIP_FILE) then
     Portrait.quips = (love.filesystem.read(QUIP_FILE) or ""):find("off") == nil
@@ -239,6 +242,7 @@ function Portrait.toggleQuips()
 end
 
 ---------------------------------------------------------------- instance
+-- a live portrait: its character, current expression, mood, blink timers and speech bubble
 function Portrait.new(level)
   local self = setmetatable({}, Portrait)
   self.char = CHARS[level] or CHARS.medium
@@ -281,6 +285,7 @@ function Portrait:trick(signedPts, lead)
   self.mood = math.max(-1, math.min(1, 0.65 * leadTerm + 0.45 * self.momentum))
 end
 
+-- blend expression a towards b by t, writing the result into `out`
 local function mix(out, a, b, t)
   for _, k in ipairs(KEYS) do out[k] = a[k] + (b[k] - a[k]) * t end
   return out
@@ -340,6 +345,7 @@ function Portrait:event(name, quiet)
   end
 end
 
+-- advance timers, ease the face towards its target expression, blink and expire bubbles
 function Portrait:update(dt)
   self.t = self.t + dt
   if self.temp then
@@ -361,6 +367,7 @@ function Portrait:update(dt)
   else
     target = EXPR[self.base] or EXPR.neutral
   end
+  -- move a fraction of the way each frame so expressions blend smoothly
   local k = math.min(1, dt * 7)
   for _, key in ipairs(KEYS) do
     self.cur[key] = self.cur[key] + (target[key] - self.cur[key]) * k
@@ -382,6 +389,7 @@ function Portrait:update(dt)
 end
 
 ---------------------------------------------------------------- face drawing
+-- Draw head, eyes, brows, nose and mouth from the current expression values.
 local function drawFace(self)
   local ch, e = self.char, self.cur
   local base = ch.base or {}
@@ -435,6 +443,7 @@ local function drawFace(self)
   lg.circle("fill", -3 * ns, 10.5 * ns, 0.8); lg.circle("fill", 3 * ns, 10.5 * ns, 0.8)
 
   -- mouth
+  -- the mouth is a curve through both corners and a middle point set by the smile amount
   local my = ch.mouthY or 18
   local skew = ch.skew or 0
   local c = math.max(-1.2, math.min(1.2, curveV))

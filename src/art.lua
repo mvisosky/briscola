@@ -7,6 +7,7 @@ Art.W, Art.H = 240, 400 -- native canvas size of a card (drawn scaled down)
 
 local faces, back = {}, nil
 
+-- faces[c] and back hold the pre-rendered card canvases
 ---------------------------------------------------------------- palette
 local P = {
   gold = { 0.86, 0.66, 0.18 }, goldD = { 0.52, 0.36, 0.06 }, goldL = { 1.0, 0.90, 0.52 },
@@ -67,6 +68,7 @@ function Art.setStyle(id)
   return false
 end
 
+-- shorthand helpers: set a palette colour (with optional alpha) and draw a polygon
 local function col(c, a) lg.setColor(c[1], c[2], c[3], a or 1) end
 local function poly(mode, ...) lg.polygon(mode, ...) end
 -- fill a polygon that may be concave
@@ -78,6 +80,7 @@ end
 
 ---------------------------------------------------------------- suit symbols
 -- each drawn in a unit box approx -30..30 around the origin
+-- cup (golden chalice)
 local function drawCoppe()
   lg.setLineWidth(1.4)
   -- foot
@@ -109,6 +112,7 @@ local function drawCoppe()
   col(P.goldL); lg.setLineWidth(1); lg.ellipse("line", 0, -22, 21, 5)
 end
 
+-- coin
 local function drawDenari()
   col(P.goldD); lg.circle("fill", 0, 0, 25, 48)
   col(P.gold); lg.circle("fill", 0, 0, 23, 48)
@@ -139,6 +143,7 @@ local function drawDenari()
 end
 
 -- ext: extra blade / shaft length upwards (long swords and clubs in a sheaf)
+-- sword hilt shared by the straight and curved swords
 local function hilt()
   lg.setLineWidth(1)
   -- crossguard
@@ -156,6 +161,7 @@ local function hilt()
   col(P.goldL); lg.circle("fill", -1, 30.5, 1)
 end
 
+-- straight sword
 local function drawSpade(e)
   e = e or 0
   lg.setLineWidth(1)
@@ -197,6 +203,7 @@ end
 -- stretch a y coordinate of a 56-tall club so that its top reaches up by e
 local function stretch(y, e) return y - e * (29 - y) / 56 end
 
+-- a single leaf at (x, y), angle a, scale s
 local function leaf(x, y, a, s)
   lg.push(); lg.translate(x, y); lg.rotate(a)
   col(P.leafD); lg.ellipse("fill", s * 5, 0, s * 5.5, s * 2.4)
@@ -204,6 +211,7 @@ local function leaf(x, y, a, s)
   lg.pop()
 end
 
+-- smooth club (staff) with knots and leaves
 local function drawBastoni(e)
   e = e or 0
   local function Y(y) return stretch(y, e) end
@@ -281,6 +289,7 @@ local function drawBastoniKnobbly(e)
 end
 
 
+-- drawing function for a suit in the current deck style
 local function symbolFn(suit)
   if suit == 1 then return drawCoppe end
   if suit == 2 then return drawDenari end
@@ -299,6 +308,7 @@ function Art.symbol(suit, x, y, s, rot, ext)
 end
 
 ---------------------------------------------------------------- frame & template
+-- random dots that give the paper some grain (seeded, so each card is stable)
 local function speckle(seed, x, y, w, h, n, c, a)
   local rng = love.math.newRandomGenerator(seed)
   for _ = 1, n do
@@ -307,6 +317,7 @@ local function speckle(seed, x, y, w, h, n, c, a)
   end
 end
 
+-- curled corner ornament; sx and sy mirror it into each corner
 local function flourish(x, y, sx, sy, c)
   lg.push(); lg.translate(x, y); lg.scale(sx, sy)
   col(c); lg.setLineWidth(2)
@@ -319,6 +330,7 @@ local function flourish(x, y, sx, sy, c)
   lg.pop()
 end
 
+-- blank card: paper, soft glow and the style's frame
 local function template(c)
   local W, H = Art.W, Art.H
   local sc = Art.SUIT_COLOR[C.suit(c)]
@@ -349,6 +361,7 @@ local function template(c)
 end
 
 local fontIndex, fontBanner, fontCorner, fontBoxed
+-- the rank (and for "box" style the suit) in the top-left and bottom-right corners
 local function indices(c)
   local suit, rank = C.suit(c), C.rank(c)
   local sc = Art.SUIT_COLOR[suit]
@@ -379,6 +392,7 @@ local function indices(c)
 end
 
 ---------------------------------------------------------------- pip cards
+-- symbol positions for the 2 to 7 of a suit
 local LAYOUTS = {
   [2] = { { 120, 128 }, { 120, 272 } },
   [3] = { { 120, 108 }, { 120, 200 }, { 120, 292 } },
@@ -433,6 +447,7 @@ local function drawSheaf(c)
   col(P.goldL); lg.circle("fill", 120, 200, 2.4)
 end
 
+-- number cards (2-7)
 local function drawPips(c)
   local suit, rank = C.suit(c), C.rank(c)
   if ST.sheaf and suit >= 3 then return drawSheaf(c) end
@@ -446,6 +461,7 @@ local function drawPips(c)
   end
 end
 
+-- wreath with a red tie, used behind the "laurel" aces
 local function laurel(cx, cy, r)
   for side = -1, 1, 2 do
     for i = 0, 9 do
@@ -474,6 +490,7 @@ local function ribbon(text, y, sc)
   col(P.ink); lg.printf(text, 46, y + 12 - th / 2, 148, "center")
 end
 
+-- the ace: one large symbol with the style's decoration
 local function drawAce(c)
   local suit = C.suit(c)
   local sc = Art.SUIT_COLOR[suit]
@@ -516,6 +533,7 @@ end
 ---------------------------------------------------------------- court cards
 local doubleCourt = false -- set while drawing one half of a two-headed court card
 
+-- name banner under a full-length court figure (only in styles that show it)
 local function banner(text, sc)
   if doubleCourt or ST.courts ~= "full" or ST.indices ~= "box" then return end
   local y = 318
@@ -530,6 +548,7 @@ local function banner(text, sc)
   col(P.paper); lg.printf(text, 48, y + 11 - th / 2, 144, "center")
 end
 
+-- background panel behind a court figure
 local function panel(sc)
   if doubleCourt then return end
   local top = ST.indices == "box" and 40 or 64 -- leave room for corner numerals
@@ -543,6 +562,7 @@ local function panel(sc)
   col(P.goldD); lg.setLineWidth(2); lg.rectangle("line", 34, top, 172, 312 - top, 8, 8)
 end
 
+-- simple face used by all court figures; `beard` is an optional beard colour
 local function head(x, y, r, beard)
   col(P.skinD); lg.circle("fill", x, y, r + 1.2)
   col(P.skin); lg.circle("fill", x, y, r)
@@ -558,6 +578,7 @@ local function head(x, y, r, beard)
   end
 end
 
+-- Fante: standing page holding the suit symbol aloft
 local function drawFante(c)
   local suit = C.suit(c)
   local sc = Art.SUIT_COLOR[suit]
@@ -596,6 +617,7 @@ local function drawFante(c)
   banner("FANTE", sc)
 end
 
+-- Cavallo: rider on a horse; horse and cloak colours vary by suit
 local function drawCavallo(c)
   local suit = C.suit(c)
   local sc = Art.SUIT_COLOR[suit]
@@ -655,6 +677,7 @@ local function drawCavallo(c)
   banner("CAVALLO", sc)
 end
 
+-- Re: enthroned king with crown and sceptre
 local function drawRe(c)
   local suit = C.suit(c)
   local sc = Art.SUIT_COLOR[suit]
@@ -746,9 +769,11 @@ local function drawDouble(fn, c)
   col(P.goldD); lg.setLineWidth(2); lg.rectangle("line", 34, 40, 172, 320, 8, 8)
 end
 
+-- court painters by rank (8, 9, 10)
 local COURT = { [8] = function(c) return drawFante(c) end, [9] = function(c) return drawCavallo(c) end,
   [10] = function(c) return drawRe(c) end }
 
+-- compose a complete card face
 local function drawFace(c)
   template(c)
   local rank = C.rank(c)
@@ -771,6 +796,7 @@ local function backFrame(field, inner)
   col(inner or field); lg.rectangle("fill", 16, 16, W - 32, H - 32, 8, 8)
 end
 
+-- the two inner border lines on a card back
 local function backBorders(c1, c2)
   local W, H = Art.W, Art.H
   lg.setLineWidth(3); col(c1); lg.rectangle("line", 12, 12, W - 24, H - 24, 10, 10)
@@ -853,6 +879,7 @@ local function drawBackDiamonds()
 end
 
 local BACK_D = { 0.38, 0.05, 0.09 }
+-- card back for the current style; the code below the dispatch is the Classico lattice
 local function drawBack()
   if ST.back == "tartan" then return drawBackTartan() end
   if ST.back == "rings" then return drawBackRings() end
@@ -925,6 +952,7 @@ local function render(fn)
   local final = lg.newCanvas(W, H, { mipmaps = "manual" })
   local okMsaa, ms = pcall(lg.newCanvas, W, H, { msaa = 8 })
   if not okMsaa then ms = nil end
+  -- save graphics state, draw into the canvas, then restore
   lg.push("all")
   lg.origin()
   lg.setCanvas(ms or final)
@@ -946,6 +974,7 @@ local function render(fn)
   return final
 end
 
+-- (re)render all 40 faces and the back, releasing any old canvases
 function Art.load()
   fontIndex = fontIndex or lg.newFont(32)
   fontBanner = fontBanner or lg.newFont(19)
@@ -967,6 +996,7 @@ function Art.reload()
   if back then Art.load() end
 end
 
+-- access to the rendered canvases
 function Art.face(c) return faces[c] end
 function Art.back() return back end
 
@@ -1005,6 +1035,7 @@ end
 
 ---------------------------------------------------------------- felt table
 local felt
+-- Pre-render the table background at window size: a radial green gradient plus grain.
 function Art.buildFelt(w, h)
   if felt and felt:getWidth() == w and felt:getHeight() == h then return end
   if felt then felt:release() end
@@ -1034,6 +1065,7 @@ function Art.buildFelt(w, h)
   lg.pop()
 end
 
+-- draw the background in real window pixels
 function Art.drawFelt()
   if felt then lg.setColor(1, 1, 1, 1); lg.draw(felt, 0, 0) end
 end

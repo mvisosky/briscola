@@ -1,3 +1,5 @@
+-- Headless test suite and AI tournament runner (lovec . --test).
+-- Returns a function that takes the command-line arguments and returns the exit code.
 local C = require "src.cards"
 local Game = require "src.game"
 local AI = require "src.ai"
@@ -7,10 +9,12 @@ local Tracker = require "src.tracker"
 local Match = require "src.match"
 
 local passed, failed = 0, 0
+-- count a pass or failure, printing the message on failure
 local function check(cond, msg)
   if cond then passed = passed + 1 else failed = failed + 1; print("FAIL: " .. msg) end
 end
 
+-- 1 vs 1 rules, card tracker, match play and determinization
 local function unitTests()
   -- deck
   local d = C.newDeck()
@@ -149,6 +153,7 @@ local function minimax4(g, team)
   return best
 end
 
+-- 2 vs 2 rules, the endgame solver, table talk and the 4-player AI
 local function fourPlayerTests()
   for seed = 1, 200 do
     local g = Game.new(seed, (seed % 4) + 1, 4)
@@ -279,7 +284,9 @@ local function fourPlayerTests()
   end
 end
 
+-- timing statistics per AI level, printed at the end of the run
 local moveTime, moveCount, sampleCount = {}, {}, {}
+-- play one headless 1 vs 1 game between two levels; returns the result and scores
 local function playMatch(l1, l2, seed)
   local g = Game.new(seed, (seed % 2) + 1)
   local levels = { l1, l2 }
@@ -342,6 +349,7 @@ local function playMatch4(la, lb, seed)
   return g:result(), g.scores
 end
 
+-- the 4-player version of tournament()
 local function tournament4(a, b, deals, offset)
   local wa, wb, dr, diff = 0, 0, 0, 0
   for s = offset + 1, offset + deals do
@@ -363,6 +371,7 @@ local function tournament4(a, b, deals, offset)
     a, b, wa, wb, dr, 100 * wa / n, diff / n))
 end
 
+-- 1 vs 1 endgame solver check
 local function solverTest()
   -- fast in-place solver must agree with the clone-based minimax on random endgames
   for seed = 1, 150 do

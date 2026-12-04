@@ -16,6 +16,7 @@ local FILE = "music.txt"
 local floor, exp, abs, min = math.floor, math.exp, math.abs, math.min
 
 ---------------------------------------------------------------- wavetables
+-- one cycle of each waveform, precomputed; index TN repeats index 0 for interpolation
 local TN = 4096
 local SIN, SAW = {}, {}
 for i = 0, TN do
@@ -26,6 +27,7 @@ for i = 0, TN do
   SAW[i] = s * 0.55 -- soft, band-limited saw: warm rather than buzzy
 end
 
+-- read a wavetable with linear interpolation
 local function tab(t, ph) -- ph in [0, 1)
   local f = ph * TN
   local i = floor(f)
@@ -122,8 +124,10 @@ local noiseSeed
 local dlL, dlR, dSize, dIdx, fbL, fbR
 local mLpL, mLpR
 
+-- MIDI note number -> frequency in Hz, including the current key shift
 local function mtof(n) return 440 * 2 ^ ((n + transpose - 69) / 12) end
 
+-- Prepare the synth to play song `idx`, transposed by `shift` semitones, from the start.
 local function reset(idx, shift)
   songIdx = idx or 1
   style = STYLES[songIdx]
@@ -147,6 +151,7 @@ local function reset(idx, shift)
   mLpL, mLpR = 0, 0
 end
 
+-- sample position of eighth-note step k; off-beats are delayed by the swing amount
 local function stepTime(k)
   local t = k * EIGHTH
   if k % 2 == 1 then t = t + SWING * EIGHTH end
@@ -154,6 +159,7 @@ local function stepTime(k)
 end
 
 -- kinds: 1 pad, 2 electric piano, 3 bass, 4 lead, 5 kick, 6 hat, 7 rim
+-- start a new voice (one sounding note or drum hit) with an equal-power stereo pan
 local function add(v)
   v.age = -(v.delay or 0) -- negative age = humanized late start
   v.env = v.env or 0
@@ -165,6 +171,7 @@ end
 local function jitter() return floor(rng:random() * 0.012 * RATE) end -- up to 12 ms late
 
 ---------------------------------------------------------------- composition
+-- Random one-bar melody: a walk over the song's scale with some rests.
 local function makeMotif(startIdx)
   -- one bar of melody: list of { pos, scaleIdx, len }
   local scale = style.scale
@@ -182,6 +189,7 @@ local function makeMotif(startIdx)
   return m
 end
 
+-- schedule a motif at `barStep`, moved up or down the scale by `shift`
 local function writeMotif(m, barStep, shift)
   local scale = style.scale
   for _, n in ipairs(m) do
@@ -200,10 +208,12 @@ local function composePhrase(firstStep)
   melody[firstStep + 3 * STEPS + rng:random(0, 1)] = { endings[rng:random(#endings)], 5 }
 end
 
+-- bass note lasting `beats` beats
 local function bassNote(note, amp, beats)
   add({ kind = 3, inc = mtof(note) / RATE, ph = 0, amp = amp, len = floor(SPB * beats), delay = jitter() })
 end
 
+-- bass patterns, one per groove; pos is the eighth-note position within the bar
 local BASS = {
   lounge = function(pos, chord, nextRoot)
     if pos == 0 then bassNote(chord.root, 0.30, 2.3)
@@ -236,10 +246,12 @@ local BASS = {
   end,
 }
 
+-- drum hits
 local function kick(amp) add({ kind = 5, ph = 0, amp = amp, delay = jitter() }) end
 local function rim(amp) add({ kind = 7, amp = amp, pan = -0.2, lp = 0, hp = 0, prev = 0, ph = 0, delay = jitter() }) end
 local function hat(amp) add({ kind = 6, amp = amp, pan = 0.35, hp = 0, prev = 0, delay = jitter() }) end
 
+-- drum patterns, one per groove
 local DRUMS = {
   lounge = function(pos, bar, kickOn) -- soft and swung
     if kickOn and (pos == 0 or (pos == 5 and rng:random() < 0.6) or (pos == 3 and rng:random() < 0.3)) then
@@ -267,11 +279,14 @@ local DRUMS = {
   end,
 }
 
+-- Sequencer: called once per eighth note to start the pads, bass, piano, drums and melody
+-- that fall on step k.
 local function fireStep(k)
   local bar, pos = floor(k / STEPS), k % STEPS
   local cyc = bar % 32 -- 32-bar arrangement
   local prog = style.prog
   local chord = prog[bar % #prog + 1]
+  -- parts come and go over the cycle so the loop doesn't sound repetitive
   local drums = cyc >= 8 and cyc < 28
   local kickOn = drums and cyc < 24
   local melodic = (cyc >= 12 and cyc < 16) or (cyc >= 20 and cyc < 24) or cyc >= 28
@@ -324,6 +339,7 @@ end
 
 ---------------------------------------------------------------- render
 -- Fill n stereo frames into out(i, l, r).
+-- For each sample: run the sequencer, mix the active voices, then apply echo and mastering.
 local function render(n, out)
   local voices = voices
   for i = 0, n - 1 do
@@ -340,6 +356,7 @@ local function render(n, out)
 
     local L, R, send = 0, 0, 0
     local j = 1
+    -- synthesize each voice according to its kind; finished voices are swapped out
     while j <= #voices do
       local v = voices[j]
       local age = v.age
@@ -414,6 +431,7 @@ local function render(n, out)
           s = tab(SIN, ph) * exp(-t * 9) * v.amp
           dead = t > 0.5
         else -- 6 hat, 7 rim: filtered noise
+          -- cheap linear congruential noise source
           noiseSeed = (noiseSeed * 1103515245 + 12345) % 2147483648
           local nz = noiseSeed / 1073741824 - 1
           local t = age / RATE
@@ -469,6 +487,8 @@ local pending -- { idx, shift }: next song, started once the current one has fad
 Music.enabled = true
 Music.volume = 1 -- master music level, set from Options
 
+-- Returns the function that stores a stereo frame in the playback buffer: through a raw
+-- FFI pointer when available (faster), otherwise with setSample.
 local function writer()
   if ptr then
     return function(i, l, r)
@@ -483,6 +503,7 @@ local function writer()
 end
 local write
 
+-- create the audio stream and restore the saved on/off setting
 function Music.load()
   if not love.audio then return end
   reset()
@@ -520,12 +541,14 @@ function Music.songName() return style and style.name end
 -- fade the music in (true) or out (false)
 function Music.setPlaying(on) target = on and 1 or 0 end
 
+-- switch music on or off and remember the choice
 function Music.toggle()
   Music.enabled = not Music.enabled
   pcall(love.filesystem.write, FILE, Music.enabled and "on" or "off")
 end
 
 -- `muted`: global sound mute (sound effects key)
+-- per frame: move the fade towards its goal and keep the audio queue filled
 function Music.update(dt, muted)
   if not source then return end
   local goal = (Music.enabled and not muted and Music.volume > 0 and not pending) and target or 0

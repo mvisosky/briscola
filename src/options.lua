@@ -23,6 +23,7 @@ local PRESETS = {
   { 960, 600 }, { 1120, 700 }, { 1280, 800 }, { 1440, 900 }, { 1680, 1050 }, { 1920, 1200 }, { 2560, 1600 },
 }
 
+-- overlay layout and interaction state
 local STEP = 0.05
 local PX, PY, PW, PH = 640 - 370, 100, 740, 600
 local ROW_Y = { 192, 266, 340, 404, 468, 532 } -- music, sfx, window size, fullscreen, card tracker, deck
@@ -33,8 +34,10 @@ local dragging -- "music" | "sfx"
 local buttons
 
 ---------------------------------------------------------------- persistence
+-- limit a value to the range 0..1
 local function clamp01(v) return math.max(0, math.min(1, v)) end
 
+-- settings are stored as a small Lua file that returns a table
 function Options.save()
   local w, h = Options.width, Options.height
   local s = string.format("return { music = %.2f, sfx = %.2f, fullscreen = %s, tracker = %s, deck = %q%s }\n",
@@ -43,6 +46,7 @@ function Options.save()
   pcall(love.filesystem.write, FILE, s)
 end
 
+-- Read saved settings, validating each field. The file runs with an empty environment.
 function Options.load()
   if love.filesystem.getInfo(FILE) then
     local ok, chunk = pcall(love.filesystem.load, FILE)
@@ -62,17 +66,20 @@ function Options.load()
   Options.applyVolumes()
 end
 
+-- push the volume settings into the audio modules
 function Options.applyVolumes()
   Sfx.volume = Options.sfx
   Music.volume = Options.music
 end
 
 ---------------------------------------------------------------- window
+-- redraw the card canvases and re-fit the layout after the window changes
 local function afterModeChange()
   require("src.art").reload()
   if love.resize then love.resize(lg.getDimensions()) end
 end
 
+-- size of the monitor the window is currently on
 local function desktopSize()
   local _, _, display = love.window.getPosition()
   return love.window.getDesktopDimensions(display or 1)
@@ -89,6 +96,7 @@ local function fittingPresets()
   return list
 end
 
+-- resize and re-centre the window (ignored in fullscreen)
 function Options.setWindowSize(w, h)
   if love.window.getFullscreen() then return end
   local _, _, display = love.window.getPosition()
@@ -168,6 +176,7 @@ function Options.rememberWindow()
 end
 
 ---------------------------------------------------------------- overlay
+-- set a volume ("music" or "sfx"), snapped to 5% steps
 local function setValue(which, v)
   v = clamp01(math.floor(v / STEP + 0.5) * STEP)
   if Options[which] == v then return end
@@ -175,12 +184,14 @@ local function setValue(which, v)
   Options.applyVolumes()
 end
 
+-- keyboard adjustment: one step, saved at once
 local function nudge(which, dir)
   setValue(which, Options[which] + dir * STEP)
   Options.save()
   if which == "sfx" then Sfx.play("play") end
 end
 
+-- create the overlay's buttons (done once, the first time it is shown)
 local function build()
   local sx = PX + 230
   buttons = {
@@ -213,6 +224,7 @@ function Options.close()
   Options.save()
 end
 
+-- slider hit-testing and mouse x -> value
 local function sliderValueAt(mx)
   return (mx - SLIDER_X) / SLIDER_W
 end
@@ -222,6 +234,7 @@ local function overSlider(row, mx, my)
   return mx >= SLIDER_X - 12 and mx <= SLIDER_X + SLIDER_W + 12 and my >= y - 18 and my <= y + 18
 end
 
+-- animate buttons, refresh their labels and follow a slider drag
 function Options.update(dt)
   for _, b in pairs(buttons) do b:update(dt) end
   buttons.full.label = love.window.getFullscreen() and "On" or "Off"
@@ -236,6 +249,7 @@ function Options.update(dt)
   end
 end
 
+-- label, track, filled part, knob and percentage for one volume row
 local function drawSlider(row, label, value)
   local y = ROW_Y[row]
   local active = selected == row
@@ -304,6 +318,7 @@ function Options.draw()
   UI.ctext("Up / Down choose   ·   Left / Right change   ·   Esc closes", 640, PY + PH - 30, 14, { 1, 1, 1, 0.45 })
 end
 
+-- sliders first, then buttons, then click-outside-to-close
 function Options.mousepressed(x, y, b)
   if b ~= 1 then return end
   for row, which in ipairs({ "music", "sfx" }) do
@@ -324,6 +339,7 @@ function Options.mousepressed(x, y, b)
   if x < PX or x > PX + PW or y < PY or y > PY + PH then Options.close() end
 end
 
+-- finish a drag: save, and play a sample sound for the effects slider
 function Options.mousereleased()
   if dragging then
     local which = dragging

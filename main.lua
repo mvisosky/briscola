@@ -1,3 +1,6 @@
+-- Briscola entry point: LÖVE callbacks, scene switching and developer command-line flags.
+--
+-- "--test" is checked first so the headless test run can skip loading graphics and audio.
 local TEST = false
 for _, a in ipairs(arg or {}) do if a == "--test" then TEST = true end end
 
@@ -19,20 +22,25 @@ local Music = require "src.music"
 local C = require "src.cards"
 local Options = require "src.options"
 
+-- Each scene is a table with optional enter/update/draw/mousepressed/keypressed functions.
 local scenes = {
   menu = require "src.scenes.menu",
   play = require "src.scenes.play",
   result = require "src.scenes.result",
 }
+-- the active scene, and whether the F2 card gallery is covering it
 local current
 local gallery = false
 
+-- Global so any scene can change screens; extra arguments go to the new scene's enter().
 function SwitchScene(name, ...)
   Tween.clear()
   current = scenes[name]
   if current.enter then current.enter(...) end
 end
 
+-- A shot plan is a timed script: once `t` seconds have passed, a step runs f() and/or saves
+-- a screenshot, then the next step becomes current. `shots` is the index of that step.
 local shots -- dev: --shots captures screenshots of key screens and quits
 local shotT = 0
 local shotPlan = {
@@ -48,6 +56,8 @@ local shotPlan = {
   { t = 7.0, f = function() love.event.quit() end },
 }
 
+-- Parse developer flags (each may replace the shot plan), then set up settings, assets and
+-- the main menu.
 function love.load(args)
   for _, a in ipairs(args or {}) do
     if a == "--shots" then shots = 1 end
@@ -147,12 +157,15 @@ function love.load(args)
   SwitchScene("menu")
 end
 
+-- Keep the virtual layout and the felt background matched to the window.
 function love.resize(w, h)
   UI.resize(w, h)
   Art.buildFelt(w, h)
 end
 
+-- Per frame: music, the developer shot plan, then either the Options overlay or the scene.
 function love.update(dt)
+  -- cap long frames (window drag, loading hitch) so animations don't jump
   dt = math.min(dt, 1 / 20)
   Music.update(dt, Sfx.muted)
   if shots then
@@ -164,6 +177,7 @@ function love.update(dt)
       if step.shot then lg.captureScreenshot(step.shot) end
     end
   end
+  -- the overlay pauses whatever is underneath
   if Options.open then Options.update(dt) return end
   if current.update then current.update(dt) end
 end
@@ -172,6 +186,7 @@ function love.quit()
   if not shots then Options.rememberWindow() end -- dev runs use the default size; don't save it
 end
 
+-- F2 view: all 40 card faces, one suit per row.
 local function drawGallery()
   lg.setColor(0.02, 0.09, 0.05, 0.98)
   lg.rectangle("fill", 0, 0, UI.VW, UI.VH)
@@ -186,6 +201,8 @@ local function drawGallery()
   return h
 end
 
+-- The felt is drawn in real pixels; everything else is drawn in the 1280x800 virtual
+-- space, scaled and centred in the window.
 function love.draw()
   Art.drawFelt()
   lg.push()
@@ -197,6 +214,7 @@ function love.draw()
   lg.pop()
 end
 
+-- Input goes to the topmost layer only: gallery, then Options, then the current scene.
 function love.mousepressed(x, y, b)
   if gallery then gallery = false return end
   local vx, vy = UI.toVirtual(x, y)
@@ -208,6 +226,7 @@ function love.mousereleased()
   if Options.open then Options.mousereleased() end
 end
 
+-- F2, F11, M and N work everywhere; other keys go to the topmost layer.
 function love.keypressed(key)
   if key == "f2" then gallery = not gallery return end
   if key == "f11" then Options.toggleFullscreen() return end

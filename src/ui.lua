@@ -7,6 +7,7 @@ UI.scale, UI.ox, UI.oy = 1, 0, 0
 
 local fontCache = {}
 
+-- Fit the 1280x800 virtual screen inside the window, centred, keeping its shape.
 function UI.resize(w, h)
   UI.scale = math.min(w / UI.VW, h / UI.VH)
   UI.ox = (w - UI.VW * UI.scale) / 2
@@ -14,10 +15,12 @@ function UI.resize(w, h)
   fontCache = {}
 end
 
+-- window pixels -> virtual coordinates
 function UI.toVirtual(x, y)
   return (x - UI.ox) / UI.scale, (y - UI.oy) / UI.scale
 end
 
+-- mouse position in virtual coordinates
 function UI.mouse()
   return UI.toVirtual(love.mouse.getPosition())
 end
@@ -36,6 +39,7 @@ end
 -- Draw text in virtual coordinates. align: "left" | "center" | "right"; width optional.
 function UI.text(str, x, y, size, color, align, width, shadow)
   local f = UI.font(size)
+  -- undo the screen scale so the pixel-sized font is drawn 1:1
   local s = UI.scale
   lg.push()
   lg.translate(x, y)
@@ -52,6 +56,7 @@ function UI.text(str, x, y, size, color, align, width, shadow)
   lg.setColor(1, 1, 1, 1)
 end
 
+-- text measurements in virtual units
 function UI.textHeight(size) return UI.font(size):getHeight() / UI.scale end
 function UI.textWidth(str, size) return UI.font(size):getWidth(str) / UI.scale end
 
@@ -65,6 +70,7 @@ UI.CREAM = { 0.98, 0.95, 0.86, 1 }
 UI.DIM = { 0.80, 0.86, 0.80, 1 }
 
 ---------------------------------------------------------------- panels & buttons
+-- rounded dark green panel with a gold border
 function UI.panel(x, y, w, h, alpha)
   lg.setColor(0.03, 0.08, 0.05, alpha or 0.78)
   lg.rectangle("fill", x, y, w, h, 12, 12)
@@ -78,21 +84,25 @@ end
 local Button = {}
 Button.__index = Button
 
+-- opts: color, size, sub (second line), note (third line), icon (drawing function), iconW
 function UI.button(label, x, y, w, h, onClick, opts)
   return setmetatable({ label = label, x = x, y = y, w = w, h = h, onClick = onClick,
     opts = opts or {}, hover = 0 }, Button)
 end
 
+-- is the point inside the button?
 function Button:contains(mx, my)
   return mx >= self.x and mx <= self.x + self.w and my >= self.y and my <= self.y + self.h
 end
 
+-- ease the hover amount (0..1) towards whether the mouse is over the button
 function Button:update(dt)
   local mx, my = UI.mouse()
   local target = self:contains(mx, my) and 1 or 0
   self.hover = self.hover + (target - self.hover) * math.min(1, dt * 12)
 end
 
+-- the button lifts and brightens on hover; its layout depends on which options are set
 function Button:draw()
   local h = self.hover
   local x, y, w, ht = self.x, self.y - h * 3, self.w, self.h
@@ -128,6 +138,7 @@ function Button:draw()
   end
 end
 
+-- returns true if the click was used
 function Button:mousepressed(mx, my, b)
   if b == 1 and self:contains(mx, my) and self.onClick then
     self.onClick()

@@ -19,6 +19,7 @@ local Match = require "src.match"
 
 local Play = {}
 
+-- the human's seat, the hand card size and the minimum "thinking" pause per difficulty
 local HUMAN = 1
 local CW = 112
 local CH = CW * Art.H / Art.W
@@ -27,6 +28,8 @@ local teamOf = Game.teamOf
 local TEAM_COL = { { 0.6, 1, 0.6, 1 }, { 1, 0.65, 0.55, 1 } }
 
 ---------------------------------------------------------------- table layouts
+-- A layout (L2 or L4) gives positions for the deck, capture piles, seats, hands, the
+-- cards in the current trick and speech bubbles.
 local L2 = {
   n = 2,
   deck = { x = 190, y = 350 },
@@ -86,6 +89,10 @@ local nextDealer = { [2] = 2, [4] = 4 } -- the human leads the first game of eac
 local S -- per-game state
 
 ---------------------------------------------------------------- sprites
+-- A sprite is the on-screen version of a card: position, rotation, width, flip
+-- (0 = face down, 1 = face up), hover lift and drawing order z.
+
+-- create (or replace) the sprite for card c
 local function newSprite(c, x, y, r, faceUp, w)
   local sp = { c = c, x = x, y = y, r = r or 0, w = w or CW, flip = faceUp and 1 or 0, lift = 0, z = 0 }
   S.zc = S.zc + 1
@@ -94,8 +101,10 @@ local function newSprite(c, x, y, r, faceUp, w)
   return sp
 end
 
+-- draw this sprite above all others
 local function toTop(sp) S.zc = S.zc + 1; sp.z = S.zc end
 
+-- tween a sprite to a new place, optionally flipping or resizing it
 local function moveSprite(sp, x, y, r, dur, faceUp, easing, w)
   local props = { x = x, y = y, r = r or 0 }
   if faceUp ~= nil then props.flip = faceUp and 1 or 0 end
@@ -103,6 +112,7 @@ local function moveSprite(sp, x, y, r, dur, faceUp, easing, w)
   Tween.to(sp, dur, props, easing)
 end
 
+-- slide a player's cards into their positions; only the human's are face up
 local function layoutHand(p, dur)
   local hand = S.game.hands[p]
   for i, c in ipairs(hand) do
@@ -112,18 +122,25 @@ local function layoutHand(p, dur)
   end
 end
 
+-- display name for a seat
 local function nameOf(p) return p == HUMAN and "You" or S.seats[p].name end
 
+-- The whole game runs as one coroutine (`flow`). Play.update resumes it each frame with the
+-- elapsed time, so the game can be written as straight-line code that pauses to wait.
 ---------------------------------------------------------------- flow helpers (run inside the flow coroutine)
+-- pause the flow for t seconds of game time
 local function wait(t)
   local e = 0
   while e < t do e = e + coroutine.yield() end
 end
 
+-- floating message that rises and fades
 local function toast(text, x, y, color)
   S.toasts[#S.toasts + 1] = { text = text, x = x, y = y, t = 0, color = color or UI.GOLD }
 end
 
+-- animate card c moving from the deck into p's hand; the last card drawn is the
+-- face-up briscola, whose sprite already exists
 local function drawFromDeck(p, c)
   local isTrump = (c == S.game.trumpCard and #S.game.deck == 0)
   local sp = S.sprites[c]
@@ -135,6 +152,8 @@ local function drawFromDeck(p, c)
   layoutHand(p, 0.45)
 end
 
+-- Run the AI in its own coroutine, one slice per frame, so the screen stays animated while
+-- it thinks. Waits at least AI_MIN_THINK so moves don't appear instantly.
 local function aiChoose(p)
   local level = S.level
   local n = S.n
@@ -167,6 +186,7 @@ local function speak(p, kind)
   end
 end
 
+-- wait until the player picks a card; returns its hand index
 local function humanChoose()
   if AUTOPLAY then -- dev mode: the medium AI plays (and talks) for the human
     wait(0.3)
@@ -224,6 +244,7 @@ local function askEndEarly()
   return choice
 end
 
+-- play hand card i for seat p and animate it to the middle of the table
 local function playCard(p, i)
   local g = S.game
   local slot = #g.table + 1
@@ -277,6 +298,8 @@ local function reactToTrick(w, pts, played)
   end
 end
 
+-- The script of one game: deal, reveal the briscola, play tricks until the end, then
+-- record the result and switch to the result screen.
 local function flow()
   local g = S.game
   local n = S.n
@@ -351,6 +374,7 @@ local function flow()
     toast(msg, 640, S.L.toastY, TEAM_COL[wt])
     wait(0.9)
     S.highlight = nil
+    -- sweep the trick into the winning side's pile, slightly untidily
     local pile = S.L.piles[wt]
     for _, c in ipairs(trickCards) do
       local sp = S.sprites[c]
@@ -397,12 +421,14 @@ local function flow()
 end
 
 ---------------------------------------------------------------- scene API
+-- table talk: 2 vs 2 only, on the human's turn, once per trick
 local function canTalk()
   return S.n == 4 and S.awaiting and not S.paused and not S.prompt and not S.game:spokeThisTrick(HUMAN)
 end
 
 -- talk menu geometry
 local TALK_X, TALK_W, TALK_ROW = 850, 410, 42
+-- top edge and height of the talk menu
 local function talkRows()
   local n = #Talk.KINDS
   local h = 44 + n * TALK_ROW + 8
@@ -410,6 +436,7 @@ local function talkRows()
   return y0, h
 end
 
+-- say talk menu entry k, if allowed
 local function chooseTalk(k)
   local kind = Talk.KINDS[k]
   if kind and canTalk() and Talk.allowed(S.game, HUMAN, kind) then
@@ -425,6 +452,7 @@ function Play.enter(level, n, match)
   Music.newSong() -- a different tune for every match
   Music.setPlaying(true)
   n = (n == 4) and 4 or 2
+  -- everything about the current game lives in S, replaced for each new game
   S = {
     level = level or "medium",
     n = n,
@@ -447,6 +475,7 @@ function Play.enter(level, n, match)
     local pt = Portrait.new(who)
     S.seats[p] = { portrait = pt, name = pt:name(), partner = (n == 4 and p == 3) }
   end
+  -- the lead rotates to the next seat from game to game
   S.game = Game.new(os.time() + love.math.random(1, 1e6), nextDealer[n], n)
   nextDealer[n] = nextDealer[n] % n + 1
   S.flow = coroutine.create(flow)
@@ -467,6 +496,7 @@ function Play.enter(level, n, match)
     { size = 19, color = { 0.12, 0.22, 0.30 } })
 end
 
+-- overlay offering to end a decided game early
 local function drawPrompt()
   local p = S.prompt
   local a = math.min(1, p.t * 4)
@@ -490,6 +520,7 @@ local function drawPrompt()
   UI.ctext("Enter: end now   ·   P: play it out", 640, 506, 13, { 1, 1, 1, 0.45 })
 end
 
+-- which of the human's cards is under the mouse, if they may play now
 local function hoveredHandIndex()
   if not S.awaiting or S.paused or S.talkOpen then return nil end
   local mx, my = UI.mouse()
@@ -504,6 +535,7 @@ local function hoveredHandIndex()
   return nil
 end
 
+-- which talk menu row is under the mouse
 local function hoveredTalkRow()
   if not S.talkOpen then return nil end
   local mx, my = UI.mouse()
@@ -514,6 +546,7 @@ local function hoveredTalkRow()
   return nil
 end
 
+-- per frame: portraits, buttons, animations, card hover and the game flow
 function Play.update(dt)
   if S.paused then
     for _, b in ipairs(S.pauseButtons) do b:update(dt) end
@@ -532,6 +565,7 @@ function Play.update(dt)
     S.prompt.t = S.prompt.t + dt
     for _, b in ipairs(S.promptButtons) do b:update(dt) end
   end
+  -- holding Space fast-forwards animations and waits
   local speed = (love.keyboard.isDown("space") and not S.talkOpen) and 4 or 1
   if AUTOPLAY then speed = AUTOPLAY end
   local sdt = dt * speed
@@ -559,6 +593,8 @@ function Play.update(dt)
 end
 
 ---------------------------------------------------------------- drawing
+-- draw one card sprite; the flip value is shown by squashing it horizontally and
+-- swapping face for back halfway
 local function drawSprite(sp)
   local f = sp.flip
   local squash = math.abs(2 * f - 1)
@@ -575,6 +611,7 @@ local function drawSprite(sp)
   Art.drawCard(sp.c, sp.x, sp.y - lift, sp.w, sp.r, faceUp, opts)
 end
 
+-- the face-down pile and the count of remaining cards
 local function drawDeck()
   local g = S.game
   local dx, dy = S.L.deck.x, S.L.deck.y
@@ -601,6 +638,7 @@ local LEGEND = {
   { "7  6  5  4  2", "0" },
 }
 
+-- panel listing card points, strongest first
 local function drawLegend()
   local x, y, w = 18, 556, 230
   local rowH = 19
@@ -623,6 +661,7 @@ end
 -- the card tracker (Options / C): the legend, with each counting card marked by suit
 local TRACK_ROWS = { { 1, "Asso (1)", "11" }, { 3, "Tre (3)", "10" }, { 10, "Re (10)", "4" }, { 9, "Cavallo (9)", "3" }, { 8, "Fante (8)", "2" } }
 
+-- tracker symbol: "out" = gold dot, "hand" = ring, anything else (played) = faint dot
 local function marker(kind, cx, cy)
   if kind == "out" then
     lg.setColor(0.95, 0.76, 0.32, 1)
@@ -638,6 +677,7 @@ local function marker(kind, cx, cy)
   end
 end
 
+-- grid of counting cards by suit, plus the totals still out
 local function drawTracker()
   local g = S.game
   local info = Tracker.summary(g, HUMAN)
@@ -698,6 +738,7 @@ local function drawMatch()
   UI.text(them, 30, 154, 18, UI.CREAM, "right", 206)
 end
 
+-- opponents' portraits and name plaques (and the partner's in 2 vs 2)
 local function drawSeats()
   for p = 2, S.n do
     local seat, pos = S.seats[p], S.L.seats[p]
@@ -721,6 +762,7 @@ local function drawSeats()
   end
 end
 
+-- the fixed table furniture: legend or tracker, match score, briscola, seats and piles
 local function drawHud()
   local g = S.game
   if Options.tracker then drawTracker() else drawLegend() end
@@ -753,6 +795,7 @@ local function drawHud()
   end
 end
 
+-- list of things to say; ones not currently allowed are dimmed
 local function drawTalkMenu()
   local y0, h = talkRows()
   UI.panel(TALK_X, y0, TALK_W, h, 0.95)
@@ -774,6 +817,7 @@ local function drawTalkMenu()
   end
 end
 
+-- draw the table back to front: cards, status, bubbles, messages, then overlays
 function Play.draw()
   -- the face-up briscola lies beneath the draw pile while the pile lasts
   local trumpSp = S.sprites[S.game.trumpCard]
@@ -844,6 +888,7 @@ end
 function Play.devOpenTalk() if canTalk() then S.talkOpen = true end end
 
 ---------------------------------------------------------------- input
+-- clicks are offered in priority order: pause menu, Menu button, prompt, talk, cards
 function Play.mousepressed(x, y, b)
   if S.paused then
     for _, btn in ipairs(S.pauseButtons) do if btn:mousepressed(x, y, b) then return end end
@@ -868,6 +913,7 @@ function Play.mousepressed(x, y, b)
   end
 end
 
+-- keys follow the same priority: talk menu, pause, end-early prompt, then normal play
 function Play.keypressed(key)
   if S.talkOpen then
     if key == "escape" or key == "t" then S.talkOpen = false return end

@@ -9,6 +9,7 @@ local C = require "src.cards"
 local Game = {}
 Game.__index = Game
 
+-- team (1 or 2) for a seat: odd seats are team 1, even seats team 2
 local function teamOf(p) return (p - 1) % 2 + 1 end
 Game.teamOf = teamOf
 
@@ -72,8 +73,10 @@ function Game:clone(keepHistory)
   return g
 end
 
+-- the seat that plays after p
 function Game:nextSeat(p) return p % self.n + 1 end
 
+-- Any card may be played (no obligation to follow suit), so every hand index is legal.
 function Game:legalMoves(p)
   local m = {}
   for i = 1, #self.hands[p] do m[i] = i end
@@ -109,6 +112,7 @@ function Game:trickWinner()
   return best.p, best.c
 end
 
+-- total card points currently on the table
 function Game:trickPoints()
   local s = 0
   for _, e in ipairs(self.table) do s = s + C.points(e.c) end
@@ -168,6 +172,7 @@ function Game:spokeThisTrick(p)
   return false
 end
 
+-- over once nothing is on the table and every hand is empty
 function Game:isOver()
   if #self.table > 0 then return false end
   for p = 1, self.n do

@@ -2,6 +2,7 @@
 local Tween = {}
 local active = {}
 
+-- easing curves: map linear progress 0..1 to animated progress
 local ease = {
   linear = function(t) return t end,
   outCubic = function(t) t = t - 1; return t * t * t + 1 end,
@@ -18,6 +19,7 @@ local ease = {
 }
 Tween.ease = ease
 
+-- Animate numeric fields of `obj` towards the values in `props` over `dur` seconds.
 function Tween.to(obj, dur, props, easing)
   local tw = { obj = obj, t = 0, dur = math.max(dur, 0.0001), from = {}, to = props,
     ease = ease[easing or "outCubic"] }
@@ -26,8 +28,10 @@ function Tween.to(obj, dur, props, easing)
   return tw
 end
 
+-- is this object still animating?
 function Tween.busy(obj) return active[obj] ~= nil end
 
+-- advance all tweens; finished ones are removed
 function Tween.update(dt)
   for obj, tw in pairs(active) do
     tw.t = tw.t + dt
@@ -40,6 +44,7 @@ function Tween.update(dt)
   end
 end
 
+-- cancel everything (used when switching scenes)
 function Tween.clear() active = {} end
 
 function Tween.anyActive() return next(active) ~= nil end

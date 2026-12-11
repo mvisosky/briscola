@@ -145,7 +145,7 @@ function love.load(args)
   love.math.setRandomSeed(os.time())
   Options.load()
   Options.applyDeck() -- before Art.load draws the cards
-  if not shots then Options.applyWindow() end -- dev screenshots keep the default size
+  if not shots and not UI.mobile then Options.applyWindow() end -- dev screenshots and mobile keep native window size
   UI.resize(lg.getDimensions())
   Art.buildFelt(lg.getDimensions())
   Art.load() -- after any window-mode change, which can wipe canvases
@@ -161,6 +161,8 @@ end
 function love.resize(w, h)
   UI.resize(w, h)
   Art.buildFelt(w, h)
+  if Options.resize then Options.resize() end
+  if current and current.resize then current.resize() end
 end
 
 -- Per frame: music, the developer shot plan, then either the Options overlay or the scene.
@@ -183,7 +185,7 @@ function love.update(dt)
 end
 
 function love.quit()
-  if not shots then Options.rememberWindow() end -- dev runs use the default size; don't save it
+  if not shots and not UI.mobile then Options.rememberWindow() end -- dev runs and mobile don't save window size
 end
 
 -- F2 view: all 40 card faces, one suit per row.

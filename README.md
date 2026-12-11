@@ -42,19 +42,20 @@ Options: `-LoveOnly` builds just the `.love`, `-SkipTests` skips the tests, and
 Both builds keep settings and stats in `%APPDATA%\LOVE\briscola`.
 
 ## Controls
-- Click a card, or press 1–3, to play it
-- Hold Space to speed up animations
-- Esc pauses; F11 toggles fullscreen; F2 shows all 40 card faces
+- Click or tap a card, or press 1–3, to play it
+- Hold Space (or hold the table on mobile) to speed up animations
+- Esc (or the **Menu** button) pauses; F11 toggles fullscreen; F2 shows all 40 card faces
 - O on the main menu opens Options (see below)
 - M mutes or unmutes sound (remembered between sessions)
 - N turns the background music on or off (remembered between sessions)
 - Q turns the opponent's speech-bubble quips on or off (remembered between sessions)
 - Once a player passes 60 points with cards still to play, you can end the game
   there (Enter) or play it out for the final score (P)
-- In 2 vs 2, press T (or click Talk to partner) on your turn to open the table talk menu
+- In 2 vs 2, press T (or click/tap **Talk to partner**) on your turn to open the table talk menu
 - On the main menu, Tab switches between 1 vs 1 and 2 vs 2, and B cycles the match length
   (Single game, Best of 3, Best of 5). Both are remembered between sessions
-- C shows or hides the card tracker during a game (remembered between sessions)
+- C (or tapping the corner points/tracker panel on mobile) shows or hides the card tracker
+  during a game (remembered between sessions)
 
 ## Options
 Open **Options** from the main menu (button, or press O) or from the pause menu (Esc during
@@ -68,13 +69,26 @@ a game). Everything here is remembered between sessions.
   tells you when either is switched off.
 - **Window size**: step through 16:10 sizes from 960×600 to 2560×1600 with the `<` / `>`
   buttons. Only sizes that fit your monitor are offered, and the window re-centres itself.
-  If you resize the window by dragging its edges, that size is kept too.
-- **Fullscreen**: on or off. F11 does the same.
+  If you resize the window by dragging its edges, that size is kept too (desktop only).
+- **Fullscreen**: on or off. F11 does the same (desktop only).
 - **Card tracker**: on or off (off by default). C does the same during a game; see below.
+- **Opponent quips**: on or off (shown in Options on mobile instead of the window settings;
+  Q does the same on desktop).
 - **Card deck**: Classico, Napoletane, Piacentine or Trevigiane, with a preview of the
   back, an ace, a pip card and a king; see below. The change is immediate.
 
-Keyboard: Up/Down chooses a setting, Left/Right changes it, Esc closes.
+Keyboard: Up/Down chooses a setting, Left/Right changes it, Esc closes (on mobile, tap
+outside the panel to close).
+
+## Mobile
+On Android and iOS, the game runs fullscreen within the device's safe area and renders
+fonts at native high-DPI resolution.
+
+- **Responsive layout**: scales cards, buttons, and text between phone and tablet screen
+  sizes, and expands side HUD panels into extra horizontal space on widescreen displays.
+- **Touch controls**: tap a card to play, hold the table during animations to speed them
+  up, tap the corner **Card points** / **Card tracker** panel to toggle the tracker, and
+  tap outside Options to close it.
 
 ## Card tracker
 Keeping track of which counting cards have gone is the core skill of Briscola. To practise it

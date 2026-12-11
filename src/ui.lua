@@ -4,14 +4,38 @@ local lg = love.graphics
 local UI = {}
 UI.VW, UI.VH = 1280, 800
 UI.scale, UI.ox, UI.oy = 1, 0, 0
+UI.left, UI.top, UI.right, UI.bottom = 0, 0, 1280, 800
+UI.extraX = 0       -- extra horizontal virtual margin per side on widescreen mobile displays
+UI.phoneFactor = 0  -- 1 on phones (<= 420dp short side), 0 on tablets (>= 600dp) and desktop
+UI.mobile = (love.system and (love.system.getOS() == "Android" or love.system.getOS() == "iOS")) or false
 
 local fontCache = {}
 
--- Fit the 1280x800 virtual screen inside the window, centred, keeping its shape.
+-- Fit the 1280x800 virtual screen inside the window (or safe area on mobile), centred, keeping its shape.
 function UI.resize(w, h)
-  UI.scale = math.min(w / UI.VW, h / UI.VH)
-  UI.ox = (w - UI.VW * UI.scale) / 2
-  UI.oy = (h - UI.VH * UI.scale) / 2
+  local sx, sy, sw, sh = 0, 0, w, h
+  if UI.mobile and love.window and love.window.getSafeArea then
+    local ax, ay, aw, ah = love.window.getSafeArea()
+    if aw and ah and aw > 0 and ah > 0 then
+      sx, sy, sw, sh = ax, ay, aw, ah
+    end
+  end
+  UI.scale = math.min(sw / UI.VW, sh / UI.VH)
+  UI.ox = sx + (sw - UI.VW * UI.scale) / 2
+  UI.oy = sy + (sh - UI.VH * UI.scale) / 2
+  if UI.mobile then
+    UI.left = (sx - UI.ox) / UI.scale
+    UI.top = (sy - UI.oy) / UI.scale
+    UI.right = (sx + sw - UI.ox) / UI.scale
+    UI.bottom = (sy + sh - UI.oy) / UI.scale
+    UI.extraX = math.min(180, math.max(0, -UI.left))
+    local shortDp = math.min(sw, sh)
+    UI.phoneFactor = math.max(0, math.min(1, (600 - shortDp) / 180))
+  else
+    UI.left, UI.top, UI.right, UI.bottom = 0, 0, UI.VW, UI.VH
+    UI.extraX = 0
+    UI.phoneFactor = 0
+  end
   fontCache = {}
 end
 
@@ -25,12 +49,16 @@ function UI.mouse()
   return UI.toVirtual(love.mouse.getPosition())
 end
 
--- a font rasterised at the real on-screen pixel size
+local function fontScale()
+  return UI.scale * (lg.getDPIScale and lg.getDPIScale() or 1)
+end
+
+-- a font rasterised at the real on-screen physical pixel size
 function UI.font(size)
-  local px = math.max(6, math.floor(size * UI.scale + 0.5))
+  local px = math.max(8, math.floor(size * fontScale() + 0.5))
   local f = fontCache[px]
   if not f then
-    f = lg.newFont(px)
+    f = lg.newFont(px, "normal", 1)
     fontCache[px] = f
   end
   return f
@@ -39,16 +67,16 @@ end
 -- Draw text in virtual coordinates. align: "left" | "center" | "right"; width optional.
 function UI.text(str, x, y, size, color, align, width, shadow)
   local f = UI.font(size)
-  -- undo the screen scale so the pixel-sized font is drawn 1:1
-  local s = UI.scale
+  -- undo the screen + DPI scale so the physical-pixel font is drawn 1:1
+  local fs = fontScale()
   lg.push()
   lg.translate(x, y)
-  lg.scale(1 / s)
+  lg.scale(1 / fs)
   lg.setFont(f)
-  local w = (width or 0) * s
+  local w = (width or 0) * fs
   if shadow then
     lg.setColor(0, 0, 0, (color and color[4] or 1) * 0.55)
-    if width then lg.printf(str, 2 * s, 2 * s, w, align or "left") else lg.print(str, 2 * s, 2 * s) end
+    if width then lg.printf(str, 2 * fs, 2 * fs, w, align or "left") else lg.print(str, 2 * fs, 2 * fs) end
   end
   if color then lg.setColor(color) else lg.setColor(1, 1, 1, 1) end
   if width then lg.printf(str, 0, 0, w, align or "left") else lg.print(str, 0, 0) end
@@ -57,8 +85,12 @@ function UI.text(str, x, y, size, color, align, width, shadow)
 end
 
 -- text measurements in virtual units
-function UI.textHeight(size) return UI.font(size):getHeight() / UI.scale end
-function UI.textWidth(str, size) return UI.font(size):getWidth(str) / UI.scale end
+function UI.textHeight(size) return UI.font(size):getHeight() / fontScale() end
+function UI.textWidth(str, size) return UI.font(size):getWidth(str) / fontScale() end
+function UI.wrapLines(str, size, width)
+  local _, wrapped = UI.font(size):getWrap(str, width * fontScale())
+  return #wrapped
+end
 
 -- centred text helper
 function UI.ctext(str, cx, y, size, color, shadow)
@@ -95,10 +127,13 @@ function Button:contains(mx, my)
   return mx >= self.x and mx <= self.x + self.w and my >= self.y and my <= self.y + self.h
 end
 
--- ease the hover amount (0..1) towards whether the mouse is over the button
+-- ease the hover amount (0..1) towards whether the pointer is over the button
 function Button:update(dt)
-  local mx, my = UI.mouse()
-  local target = self:contains(mx, my) and 1 or 0
+  local target = 0
+  if not UI.mobile or love.mouse.isDown(1) then
+    local mx, my = UI.mouse()
+    if self:contains(mx, my) then target = 1 end
+  end
   self.hover = self.hover + (target - self.hover) * math.min(1, dt * 12)
 end
 
@@ -117,17 +152,19 @@ function Button:draw()
   lg.setLineWidth(1)
   local size = self.opts.size or 26
   local th = UI.textHeight(size)
-  local subSize = 15
+  local subSize = self.opts.subSize or 15
+  local noteSize = self.opts.noteSize or 12
   if self.opts.icon then
     -- icon on the left (e.g. a portrait), then title / subtitle / small note
     local iw = self.opts.iconW or ht
     self.opts.icon(x + 12 + iw / 2, y + ht / 2, iw)
     local tx, tw = x + iw + 20, w - iw - 28
-    local sh, nh = UI.textHeight(15), UI.textHeight(12)
+    local sh = self.opts.sub and UI.textHeight(subSize) or 0
+    local nh = self.opts.note and (UI.wrapLines(self.opts.note, noteSize, tw) * UI.textHeight(noteSize)) or 0
     local top = y + (ht - th - sh - nh) / 2
     UI.text(self.label, tx, top, size, UI.CREAM, "left", tw, true)
-    if self.opts.sub then UI.text(self.opts.sub, tx, top + th, 15, UI.GOLD, "left", tw) end
-    if self.opts.note then UI.text(self.opts.note, tx, top + th + sh, 12, { 0.95, 0.85, 0.65, 0.85 }, "left", tw) end
+    if self.opts.sub then UI.text(self.opts.sub, tx, top + th, subSize, UI.GOLD, "left", tw) end
+    if self.opts.note then UI.text(self.opts.note, tx, top + th + sh, noteSize, { 0.95, 0.85, 0.65, 0.85 }, "left", tw) end
   elseif self.opts.sub then
     local sh = UI.textHeight(subSize)
     local top = y + (ht - th - sh) / 2

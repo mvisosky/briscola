@@ -946,10 +946,11 @@ local function drawBack()
   end
 end
 
--- render into a mipmapped canvas, via an MSAA canvas for smooth edges where available
+-- render into a mipmapped canvas (when NPOT mipmaps are supported), via an MSAA canvas where available
 local function render(fn)
   local W, H = Art.W, Art.H
-  local final = lg.newCanvas(W, H, { mipmaps = "manual" })
+  local useMip = lg.getSupported and lg.getSupported().fullnpot
+  local final = lg.newCanvas(W, H, useMip and { mipmaps = "manual" } or nil)
   local okMsaa, ms = pcall(lg.newCanvas, W, H, { msaa = 8 })
   if not okMsaa then ms = nil end
   -- save graphics state, draw into the canvas, then restore
@@ -967,9 +968,13 @@ local function render(fn)
     lg.setCanvas()
   end
   lg.pop()
-  final:generateMipmaps()
-  final:setFilter("linear", "linear", 4)
-  final:setMipmapFilter("linear", 0)
+  if useMip then
+    final:generateMipmaps()
+    final:setFilter("linear", "linear", 4)
+    final:setMipmapFilter("linear", 0)
+  else
+    final:setFilter("linear", "linear")
+  end
   if ms then ms:release() end
   return final
 end

@@ -11,7 +11,7 @@ local Options = require "src.options"
 local Match = require "src.match"
 
 local Menu = {}
-local buttons, modeButtons, showRules, closeButton, t
+local buttons, modeButtons, showRules, closeButton, t, ML
 local portraits = {}
 
 local MODE_FILE = "mode.txt"
@@ -58,10 +58,73 @@ local function setPlayers(n)
   pcall(love.filesystem.write, MODE_FILE, tostring(n))
 end
 
--- Create all buttons. Called again whenever the mode or match length changes, because
--- their labels and colours depend on both.
+-- Compute responsive layout metrics (desktop keeps exact 1280x800 coordinates;
+-- mobile scales components up across phone and tablet screen dimensions).
+local function makeLayout()
+  if not UI.mobile then
+    return {
+      titleY = 40, titleSize = 92,
+      subY = 146, subSize = 22,
+      aceY = 300, aceW = 130, aceSpacing = 92, aceArc = 14,
+      bw = 262, bh = 96, gap = 14, diffY = 462,
+      diffSize = 26, diffSub = nil, diffNote = nil, iconW = 62,
+      statsGap = 10, statsSize = 14,
+      modeY = 600, modeH = 42, modeSize = 20,
+      actY = 660, actH = 50, actSize = 22,
+      hintY = 760, hintSize = 15,
+      rx = 170, ry = 40, rw = 940, rh = 720,
+      rTitleY = 58, rTitleSize = 38,
+      rBodyY = 118, rBodySize = 19, rBulletX = 214, rTextX = 232, rTextW = 840, rLineGap = 14,
+      closeW = 180, closeH = 48, closeY = 690, closeSize = 22,
+    }
+  end
+  local pf, ex = UI.phoneFactor, UI.extraX
+  local availW = 1280 + 2 * ex - 36
+  local gap = 16
+  local bw = math.min(392, math.floor((availW - gap * 3) / 4))
+  local bh = math.floor(114 + 10 * pf + 0.5)
+  local rowW = math.floor(840 + ex * 1.4)
+  local rowGap = 18
+  local innerW = rowW - rowGap * 2
+  local mw1 = math.floor(innerW * 0.30)
+  local mw2 = math.floor(innerW * 0.40)
+  local mw3 = innerW - mw1 - mw2
+  local aw = math.floor(innerW / 3)
+  local rw = math.min(1380, math.floor(1080 + ex * 1.6))
+  local rx = math.floor(640 - rw / 2)
+  local ry, rh = 22, 756
+  local closeW = math.floor(220 + 30 * pf)
+  local closeH = math.floor(58 + 8 * pf + 0.5)
+  return {
+    titleY = 6, titleSize = math.floor(104 + 6 * pf + 0.5),
+    subY = 114, subSize = math.floor(25 + 3 * pf + 0.5),
+    aceY = 294, aceW = math.floor(136 + 10 * pf + 0.5),
+    aceSpacing = math.floor(102 + 14 * pf + 0.5), aceArc = 10,
+    bw = bw, bh = bh, gap = gap, diffY = 450,
+    diffSize = math.floor(30 + 5 * pf + 0.5),
+    diffSub = math.floor(18 + 4 * pf + 0.5),
+    diffNote = math.floor(14 + 4 * pf + 0.5),
+    iconW = math.floor(76 + 12 * pf + 0.5),
+    statsGap = 8, statsSize = math.floor(17 + 4 * pf + 0.5),
+    rowX0 = math.floor(640 - rowW / 2), rowGap = rowGap,
+    mw1 = mw1, mw2 = mw2, mw3 = mw3, aw = aw,
+    modeY = 612, modeH = math.floor(58 + 8 * pf + 0.5), modeSize = math.floor(24 + 4 * pf + 0.5),
+    actY = 692, actH = math.floor(60 + 8 * pf + 0.5), actSize = math.floor(25 + 5 * pf + 0.5),
+    hintY = 769, hintSize = math.floor(17 + 3 * pf + 0.5),
+    rx = rx, ry = ry, rw = rw, rh = rh,
+    rTitleY = ry + 18, rTitleSize = math.floor(44 + 4 * pf + 0.5),
+    rBodyY = ry + 84, rBodySize = math.floor(22 + 3 * pf + 0.5),
+    rBulletX = rx + 46, rTextX = rx + 66, rTextW = rw - 110, rLineGap = 14,
+    closeW = closeW, closeH = closeH, closeY = ry + rh - closeH - 20,
+    closeSize = math.floor(26 + 4 * pf + 0.5),
+  }
+end
+
+-- Create all buttons. Called again whenever the mode, match length or screen size changes,
+-- because their labels, colours and responsive bounds depend on them.
 local function build()
-  local bw, bh, gap = 262, 96, 14
+  ML = makeLayout()
+  local bw, bh, gap = ML.bw, ML.bh, ML.gap
   local x0 = 640 - (bw * 4 + gap * 3) / 2
   local colors = { { 0.16, 0.38, 0.20 }, { 0.55, 0.38, 0.06 }, { 0.45, 0.07, 0.10 }, { 0.30, 0.08, 0.36 } }
   buttons = {}
@@ -80,24 +143,44 @@ local function build()
     portraits[face] = who
     sub = sub or who:name()
     note = note or who.char.blurb
-    buttons[#buttons + 1] = UI.button(({ "Easy", "Medium", "Hard", "Insane" })[i], x0 + (i - 1) * (bw + gap), 462, bw, bh,
-      function() start(lvl) end, { sub = sub, note = note, size = 26, color = colors[i],
-        iconW = 62, icon = function(cx, cy, w) who:draw(cx, cy + 3, w) end })
+    buttons[#buttons + 1] = UI.button(({ "Easy", "Medium", "Hard", "Insane" })[i], x0 + (i - 1) * (bw + gap), ML.diffY, bw, bh,
+      function() start(lvl) end, { sub = sub, note = note, size = ML.diffSize, subSize = ML.diffSub, noteSize = ML.diffNote,
+        color = colors[i], iconW = ML.iconW, icon = function(cx, cy, w) who:draw(cx, cy + 3, w) end })
     buttons[#buttons].level = lvl
     buttons[#buttons].face = face
   end
-  buttons[#buttons + 1] = UI.button("How to play", 640 - 310, 660, 200, 50, function() showRules = true end, { size = 22, color = { 0.12, 0.22, 0.30 } })
-  buttons[#buttons + 1] = UI.button("Options", 640 - 100, 660, 200, 50, function() Options.show() end, { size = 22, color = { 0.12, 0.22, 0.30 } })
-  buttons[#buttons + 1] = UI.button("Quit", 640 + 110, 660, 200, 50, function() love.event.quit() end, { size = 22, color = { 0.25, 0.25, 0.25 } })
   local on, off = { 0.16, 0.38, 0.20 }, { 0.10, 0.14, 0.12 }
-  modeButtons = {
-    UI.button("1 vs 1", 317, 600, 220, 42, function() setPlayers(2); build() end,
-      { size = 20, color = Menu.players == 2 and on or off }),
-    UI.button("2 vs 2  ·  partners", 543, 600, 220, 42, function() setPlayers(4); build() end,
-      { size = 20, color = Menu.players == 4 and on or off }),
-    UI.button(Match.label(Menu.bestOf), 783, 600, 180, 42, function() cycleMatch(); build() end,
-      { size = 20, color = Menu.bestOf > 1 and { 0.55, 0.38, 0.06 } or off }),
-  }
+  if UI.mobile then
+    local x = ML.rowX0
+    buttons[#buttons + 1] = UI.button("How to play", x, ML.actY, ML.aw, ML.actH, function() showRules = true end,
+      { size = ML.actSize, color = { 0.12, 0.22, 0.30 } })
+    buttons[#buttons + 1] = UI.button("Options", x + ML.aw + ML.rowGap, ML.actY, ML.aw, ML.actH, function() Options.show() end,
+      { size = ML.actSize, color = { 0.12, 0.22, 0.30 } })
+    buttons[#buttons + 1] = UI.button("Quit", x + (ML.aw + ML.rowGap) * 2, ML.actY, ML.aw, ML.actH, function() love.event.quit() end,
+      { size = ML.actSize, color = { 0.25, 0.25, 0.25 } })
+    modeButtons = {
+      UI.button("1 vs 1", x, ML.modeY, ML.mw1, ML.modeH, function() setPlayers(2); build() end,
+        { size = ML.modeSize, color = Menu.players == 2 and on or off }),
+      UI.button("2 vs 2  ·  partners", x + ML.mw1 + ML.rowGap, ML.modeY, ML.mw2, ML.modeH, function() setPlayers(4); build() end,
+        { size = ML.modeSize, color = Menu.players == 4 and on or off }),
+      UI.button(Match.label(Menu.bestOf), x + ML.mw1 + ML.mw2 + ML.rowGap * 2, ML.modeY, ML.mw3, ML.modeH, function() cycleMatch(); build() end,
+        { size = ML.modeSize, color = Menu.bestOf > 1 and { 0.55, 0.38, 0.06 } or off }),
+    }
+  else
+    buttons[#buttons + 1] = UI.button("How to play", 640 - 310, ML.actY, 200, ML.actH, function() showRules = true end, { size = ML.actSize, color = { 0.12, 0.22, 0.30 } })
+    buttons[#buttons + 1] = UI.button("Options", 640 - 100, ML.actY, 200, ML.actH, function() Options.show() end, { size = ML.actSize, color = { 0.12, 0.22, 0.30 } })
+    buttons[#buttons + 1] = UI.button("Quit", 640 + 110, ML.actY, 200, ML.actH, function() love.event.quit() end, { size = ML.actSize, color = { 0.25, 0.25, 0.25 } })
+    modeButtons = {
+      UI.button("1 vs 1", 317, ML.modeY, 220, ML.modeH, function() setPlayers(2); build() end,
+        { size = ML.modeSize, color = Menu.players == 2 and on or off }),
+      UI.button("2 vs 2  ·  partners", 543, ML.modeY, 220, ML.modeH, function() setPlayers(4); build() end,
+        { size = ML.modeSize, color = Menu.players == 4 and on or off }),
+      UI.button(Match.label(Menu.bestOf), 783, ML.modeY, 180, ML.modeH, function() cycleMatch(); build() end,
+        { size = ML.modeSize, color = Menu.bestOf > 1 and { 0.55, 0.38, 0.06 } or off }),
+    }
+  end
+  closeButton = UI.button("Close", math.floor(640 - ML.closeW / 2), ML.closeY,
+    ML.closeW, ML.closeH, function() showRules = false end, { size = ML.closeSize })
 end
 
 -- on first entry, restore the saved mode and match length
@@ -117,7 +200,10 @@ function Menu.enter()
     if not ok then Menu.bestOf = 1 end
   end
   build()
-  closeButton = UI.button("Close", 640 - 90, 690, 180, 48, function() showRules = false end, { size = 20 })
+end
+
+function Menu.resize()
+  if Menu.players then build() end
 end
 
 -- animate the buttons and portraits (only the Close button while the rules are open)
@@ -148,34 +234,38 @@ function Menu.draw()
     local bob = math.sin(phase) * 9 + math.sin(t * 0.47 + i * 1.7) * 2.5
     local sway = math.cos(phase) * 0.035
     local drift = math.sin(t * 0.6 - i * 0.85) * 3
-    Art.drawCard(c, 640 + k * 92 + drift, 300 + math.abs(k) * 14 + bob, 130, k * 0.16 + sway, true)
+    Art.drawCard(c, 640 + k * ML.aceSpacing + drift, ML.aceY + math.abs(k) * ML.aceArc + bob, ML.aceW, k * 0.16 + sway, true)
   end
 
-  UI.ctext("BRISCOLA", 640, 40, 92, UI.GOLD, true)
-  UI.ctext("Il classico gioco di carte italiano", 640, 146, 22, UI.CREAM, true)
+  UI.ctext("BRISCOLA", 640, ML.titleY, ML.titleSize, UI.GOLD, true)
+  UI.ctext("Il classico gioco di carte italiano", 640, ML.subY, ML.subSize, UI.CREAM, true)
 
   for _, b in ipairs(buttons) do b:draw() end
   for _, b in ipairs(modeButtons) do b:draw() end
   for _, b in ipairs(buttons) do
     if b.level then
-      UI.text(Stats.line(Stats.key(b.level, Menu.players)), b.x, b.y + b.h + 10, 14, UI.DIM, "center", b.w)
+      UI.text(Stats.line(Stats.key(b.level, Menu.players)), b.x, b.y + b.h + ML.statsGap, ML.statsSize, UI.DIM, "center", b.w)
     end
   end
-  UI.ctext("Choose a difficulty to begin   ·   Tab 1 vs 1 / 2 vs 2   ·   B match length   ·   O options   ·   F11 fullscreen   ·   M sound   ·   N music", 640, 760, 15, { 1, 1, 1, 0.45 })
+  if UI.mobile then
+    UI.ctext("Tap a difficulty to begin", 640, ML.hintY, ML.hintSize, { 1, 1, 1, 0.45 })
+  else
+    UI.ctext("Choose a difficulty to begin   ·   Tab 1 vs 1 / 2 vs 2   ·   B match length   ·   O options   ·   F11 fullscreen   ·   M sound   ·   N music", 640, 760, 15, { 1, 1, 1, 0.45 })
+  end
 
   if showRules then
     lg.setColor(0, 0, 0, 0.6)
-    lg.rectangle("fill", 0, 0, UI.VW, UI.VH)
-    UI.panel(170, 40, 940, 720, 0.95)
-    UI.ctext(Menu.players == 4 and "How to play  ·  2 vs 2" or "How to play", 640, 58, 38, UI.GOLD, true)
-    local y = 118
+    lg.rectangle("fill", UI.left, UI.top, UI.right - UI.left, UI.bottom - UI.top)
+    UI.panel(ML.rx, ML.ry, ML.rw, ML.rh, 0.95)
+    UI.ctext(Menu.players == 4 and "How to play  ·  2 vs 2" or "How to play", 640, ML.rTitleY, ML.rTitleSize, UI.GOLD, true)
+    local y = ML.rBodyY
+    local bOff = math.floor(UI.textHeight(ML.rBodySize) * 0.52)
     for _, line in ipairs(Menu.players == 4 and RULES4 or RULES) do
       lg.setColor(UI.GOLD)
-      lg.circle("fill", 214, y + 12, 4)
-      UI.text(line, 232, y, 19, UI.CREAM, "left", 840)
+      lg.circle("fill", ML.rBulletX, y + bOff, UI.mobile and 5 or 4)
+      UI.text(line, ML.rTextX, y, ML.rBodySize, UI.CREAM, "left", ML.rTextW)
       -- measure the wrapped text to know where the next rule starts
-      local _, wrapped = UI.font(19):getWrap(line, 840 * UI.scale)
-      y = y + #wrapped * UI.textHeight(19) + 14
+      y = y + UI.wrapLines(line, ML.rBodySize, ML.rTextW) * UI.textHeight(ML.rBodySize) + ML.rLineGap
     end
     closeButton:draw()
   end

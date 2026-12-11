@@ -6,6 +6,7 @@ local Sfx = require "src.sfx"
 local Music = require "src.music"
 local Art = require "src.art"
 local C = require "src.cards"
+local Portrait = require "src.portrait"
 
 local Options = {}
 local FILE = "options.lua"
@@ -25,13 +26,70 @@ local PRESETS = {
 
 -- overlay layout and interaction state
 local STEP = 0.05
-local PX, PY, PW, PH = 640 - 370, 100, 740, 600
-local ROW_Y = { 192, 266, 340, 404, 468, 532 } -- music, sfx, window size, fullscreen, card tracker, deck
-local ROWS = #ROW_Y
-local SLIDER_X, SLIDER_W = PX + 230, 260
+local ROW_KEY = UI.mobile and { "music", "sfx", "tracker", "quips", "deck" }
+  or { "music", "sfx", "size", "full", "tracker", "deck" }
+local ROWS = #ROW_KEY
+local L -- responsive panel metrics, rebuilt in build()
 local selected = 1
 local dragging -- "music" | "sfx"
 local buttons
+
+local function makeLayout()
+  if not UI.mobile then
+    local px, py, pw, ph = 640 - 370, 100, 740, 600
+    local rowY = { 192, 266, 340, 404, 468, 532 }
+    return {
+      PX = px, PY = py, PW = pw, PH = ph,
+      ROW_Y = rowY,
+      SLIDER_X = px + 230, SLIDER_W = 260,
+      labelX = px + 40, labelW = 190, labelSize = 22,
+      titleY = py + 22, titleSize = 40,
+      pctGap = 24, pctW = 80,
+      trackH = 10, knobR = 13, trackYOff = 14,
+      noteOff = 40, noteSize = 15,
+      blurbY = rowY[6] + 42, blurbSize = 15,
+      fanX = px + pw - 92, fanY = 420, fanW = 62, fanStep = 28,
+      bh = 40, arrowW = 44, btnSize = 20, arrowSize = 22, yOff = 6,
+      closeW = 180, closeH = 48, closeY = py + ph - 92, closeSize = 22,
+      hintY = py + ph - 30, hintSize = 14,
+    }
+  end
+  local pf, ex = UI.phoneFactor, UI.extraX
+  local pw = math.min(1340, math.floor(1040 + ex * 1.55))
+  local ph = 752
+  local px = math.floor(640 - pw / 2)
+  local py = math.floor((800 - ph) / 2)
+  local rowY = { 126, 222, 320, 416, 512 }
+  local labelSize = math.floor(29 + 5 * pf + 0.5)
+  local labelH = UI.textHeight(labelSize)
+  local bh = math.floor(62 + 8 * pf + 0.5)
+  local closeW = math.floor(250 + 40 * pf)
+  local closeH = math.floor(62 + 8 * pf + 0.5)
+  return {
+    PX = px, PY = py, PW = pw, PH = ph,
+    ROW_Y = rowY,
+    SLIDER_X = px + math.floor(360 + 40 * pf),
+    SLIDER_W = math.floor(380 + ex * 0.65),
+    labelX = px + 48, labelW = math.floor(290 + 30 * pf), labelSize = labelSize,
+    titleY = py + 18, titleSize = math.floor(48 + 6 * pf + 0.5),
+    pctGap = 26, pctW = 110,
+    trackH = 16, knobR = 22, trackYOff = math.floor(labelH / 2),
+    noteOff = 50, noteSize = math.floor(19 + 3 * pf + 0.5),
+    blurbY = rowY[5] + 72, blurbSize = math.floor(20 + 3 * pf + 0.5),
+    fanX = px + pw - math.floor(148 + 42 * pf), fanY = 414,
+    fanW = math.floor(92 + 24 * pf), fanStep = math.floor(40 + 12 * pf),
+    bh = bh, arrowW = math.floor(76 + 12 * pf + 0.5),
+    btnSize = math.floor(27 + 4 * pf + 0.5), arrowSize = math.floor(30 + 4 * pf + 0.5),
+    yOff = math.floor((bh - labelH) / 2),
+    closeW = closeW, closeH = closeH, closeY = py + ph - closeH - 54,
+    closeSize = math.floor(27 + 4 * pf + 0.5),
+    hintY = py + ph - 36, hintSize = math.floor(19 + 3 * pf + 0.5),
+  }
+end
+
+local function rowIndex(key)
+  for i, k in ipairs(ROW_KEY) do if k == key then return i end end
+end
 
 ---------------------------------------------------------------- persistence
 -- limit a value to the range 0..1
@@ -96,9 +154,9 @@ local function fittingPresets()
   return list
 end
 
--- resize and re-centre the window (ignored in fullscreen)
+-- resize and re-centre the window (ignored in fullscreen or on mobile)
 function Options.setWindowSize(w, h)
-  if love.window.getFullscreen() then return end
+  if UI.mobile or love.window.getFullscreen() then return end
   local _, _, display = love.window.getPosition()
   local dw, dh = desktopSize()
   love.window.updateMode(w, h, {
@@ -111,7 +169,7 @@ end
 
 -- step through the size presets: dir = -1 smaller, +1 larger
 local function stepSize(dir)
-  if love.window.getFullscreen() then return end
+  if UI.mobile or love.window.getFullscreen() then return end
   local w, h = love.window.getMode()
   local list = fittingPresets()
   local pick
@@ -124,6 +182,7 @@ local function stepSize(dir)
 end
 
 function Options.setFullscreen(on)
+  if UI.mobile then return end
   love.window.setFullscreen(on)
   Options.fullscreen = love.window.getFullscreen()
   Options.save()
@@ -155,6 +214,7 @@ function Options.toggleFullscreen() Options.setFullscreen(not love.window.getFul
 
 -- restore the saved window size / fullscreen at startup
 function Options.applyWindow()
+  if UI.mobile then return end
   local w, h = love.window.getMode()
   if Options.width and (Options.width ~= w or Options.height ~= h) then
     local dw, dh = desktopSize()
@@ -167,7 +227,7 @@ end
 
 -- remember a size the player picked by dragging the window edges
 function Options.rememberWindow()
-  if love.window.getFullscreen() then return end
+  if UI.mobile or love.window.getFullscreen() then return end
   local w, h = love.window.getMode()
   if w ~= Options.width or h ~= Options.height then
     Options.width, Options.height = w, h
@@ -191,31 +251,48 @@ local function nudge(which, dir)
   if which == "sfx" then Sfx.play("play") end
 end
 
--- create the overlay's buttons (done once, the first time it is shown)
+-- create the overlay's buttons for the current screen dimensions
 local function build()
-  local sx = PX + 230
+  L = makeLayout()
+  local sx, sw = L.SLIDER_X, L.SLIDER_W
+  local bh, arrowW, yOff = L.bh, L.arrowW, L.yOff
+  local rTracker = rowIndex("tracker")
+  local rDeck = rowIndex("deck")
   buttons = {
-    smaller = UI.button("<", sx, ROW_Y[3] - 6, 44, 40, function() selected = 3; stepSize(-1) end,
-      { size = 22, color = { 0.12, 0.22, 0.30 } }),
-    larger = UI.button(">", sx + SLIDER_W - 44, ROW_Y[3] - 6, 44, 40, function() selected = 3; stepSize(1) end,
-      { size = 22, color = { 0.12, 0.22, 0.30 } }),
-    full = UI.button("", sx, ROW_Y[4] - 6, SLIDER_W, 40, function() selected = 4; Options.toggleFullscreen() end,
-      { size = 20, color = { 0.12, 0.22, 0.30 } }),
-    tracker = UI.button("", sx, ROW_Y[5] - 6, SLIDER_W, 40, function() selected = 5; Options.toggleTracker() end,
-      { size = 20, color = { 0.12, 0.22, 0.30 } }),
-    deckPrev = UI.button("<", sx, ROW_Y[6] - 6, 44, 40, function() selected = 6; stepDeck(-1) end,
-      { size = 22, color = { 0.12, 0.22, 0.30 } }),
-    deckNext = UI.button(">", sx + SLIDER_W - 44, ROW_Y[6] - 6, 44, 40, function() selected = 6; stepDeck(1) end,
-      { size = 22, color = { 0.12, 0.22, 0.30 } }),
-    close = UI.button("Close", 640 - 90, PY + PH - 92, 180, 48, function() Options.close() end, { size = 20 }),
+    tracker = UI.button("", sx, L.ROW_Y[rTracker] - yOff, sw, bh, function() selected = rTracker; Options.toggleTracker() end,
+      { size = L.btnSize, color = { 0.12, 0.22, 0.30 } }),
+    deckPrev = UI.button("<", sx, L.ROW_Y[rDeck] - yOff, arrowW, bh, function() selected = rDeck; stepDeck(-1) end,
+      { size = L.arrowSize, color = { 0.12, 0.22, 0.30 } }),
+    deckNext = UI.button(">", sx + sw - arrowW, L.ROW_Y[rDeck] - yOff, arrowW, bh, function() selected = rDeck; stepDeck(1) end,
+      { size = L.arrowSize, color = { 0.12, 0.22, 0.30 } }),
+    close = UI.button("Close", math.floor(640 - L.closeW / 2), L.closeY,
+      L.closeW, L.closeH, function() Options.close() end, { size = L.closeSize }),
   }
+  if UI.mobile then
+    local rQuips = rowIndex("quips")
+    buttons.quips = UI.button("", sx, L.ROW_Y[rQuips] - yOff, sw, bh, function() selected = rQuips; Portrait.toggleQuips() end,
+      { size = L.btnSize, color = { 0.12, 0.22, 0.30 } })
+  else
+    local rSize = rowIndex("size")
+    local rFull = rowIndex("full")
+    buttons.smaller = UI.button("<", sx, L.ROW_Y[rSize] - yOff, arrowW, bh, function() selected = rSize; stepSize(-1) end,
+      { size = L.arrowSize, color = { 0.12, 0.22, 0.30 } })
+    buttons.larger = UI.button(">", sx + sw - arrowW, L.ROW_Y[rSize] - yOff, arrowW, bh, function() selected = rSize; stepSize(1) end,
+      { size = L.arrowSize, color = { 0.12, 0.22, 0.30 } })
+    buttons.full = UI.button("", sx, L.ROW_Y[rFull] - yOff, sw, bh, function() selected = rFull; Options.toggleFullscreen() end,
+      { size = L.btnSize, color = { 0.12, 0.22, 0.30 } })
+  end
 end
 
 function Options.show()
-  if not buttons then build() end
+  build()
   Options.open = true
   selected = 1
   dragging = nil
+end
+
+function Options.resize()
+  if buttons then build() end
 end
 
 function Options.close()
@@ -226,18 +303,21 @@ end
 
 -- slider hit-testing and mouse x -> value
 local function sliderValueAt(mx)
-  return (mx - SLIDER_X) / SLIDER_W
+  return (mx - L.SLIDER_X) / L.SLIDER_W
 end
 
 local function overSlider(row, mx, my)
-  local y = ROW_Y[row] + 14
-  return mx >= SLIDER_X - 12 and mx <= SLIDER_X + SLIDER_W + 12 and my >= y - 18 and my <= y + 18
+  local y = L.ROW_Y[row] + L.trackYOff
+  local padX = UI.mobile and 28 or 12
+  local padY = UI.mobile and 38 or 18
+  return mx >= L.SLIDER_X - padX and mx <= L.SLIDER_X + L.SLIDER_W + padX and my >= y - padY and my <= y + padY
 end
 
 -- animate buttons, refresh their labels and follow a slider drag
 function Options.update(dt)
   for _, b in pairs(buttons) do b:update(dt) end
-  buttons.full.label = love.window.getFullscreen() and "On" or "Off"
+  if buttons.full then buttons.full.label = love.window.getFullscreen() and "On" or "Off" end
+  if buttons.quips then buttons.quips.label = Portrait.quips and "On" or "Off" end
   buttons.tracker.label = Options.tracker and "On" or "Off"
   if dragging then
     if love.mouse.isDown(1) then
@@ -251,71 +331,87 @@ end
 
 -- label, track, filled part, knob and percentage for one volume row
 local function drawSlider(row, label, value)
-  local y = ROW_Y[row]
+  local y = L.ROW_Y[row]
   local active = selected == row
-  UI.text(label, PX + 40, y, 22, active and UI.GOLD or UI.CREAM, "left", 190, true)
-  local ty = y + 14
+  UI.text(label, L.labelX, y, L.labelSize, active and UI.GOLD or UI.CREAM, "left", L.labelW, true)
+  local ty = y + L.trackYOff
+  local th = L.trackH
+  local r = th / 2
   lg.setColor(0, 0, 0, 0.45)
-  lg.rectangle("fill", SLIDER_X, ty - 5, SLIDER_W, 10, 5, 5)
+  lg.rectangle("fill", L.SLIDER_X, ty - r, L.SLIDER_W, th, r, r)
   lg.setColor(0.86, 0.68, 0.28, 1)
-  lg.rectangle("fill", SLIDER_X, ty - 5, SLIDER_W * value, 10, 5, 5)
-  local kx = SLIDER_X + SLIDER_W * value
+  lg.rectangle("fill", L.SLIDER_X, ty - r, L.SLIDER_W * value, th, r, r)
+  local kx = L.SLIDER_X + L.SLIDER_W * value
   lg.setColor(0, 0, 0, 0.35)
-  lg.circle("fill", kx + 2, ty + 3, 13)
+  lg.circle("fill", kx + 2, ty + 3, L.knobR)
   lg.setColor(active and { 1, 0.92, 0.6 } or UI.CREAM)
-  lg.circle("fill", kx, ty, 13)
+  lg.circle("fill", kx, ty, L.knobR)
   lg.setColor(0.45, 0.07, 0.10)
-  lg.setLineWidth(2)
-  lg.circle("line", kx, ty, 13)
+  lg.setLineWidth(UI.mobile and 3 or 2)
+  lg.circle("line", kx, ty, L.knobR)
   lg.setLineWidth(1)
-  UI.text(string.format("%d%%", math.floor(value * 100 + 0.5)), SLIDER_X + SLIDER_W + 24, y, 22, UI.CREAM, "left", 80)
+  UI.text(string.format("%d%%", math.floor(value * 100 + 0.5)), L.SLIDER_X + L.SLIDER_W + L.pctGap, y, L.labelSize, UI.CREAM, "left", L.pctW)
 end
 
 function Options.draw()
   lg.setColor(0, 0, 0, 0.6)
-  lg.rectangle("fill", 0, 0, UI.VW, UI.VH)
-  UI.panel(PX, PY, PW, PH, 0.95)
-  UI.ctext("Options", 640, PY + 22, 40, UI.GOLD, true)
+  lg.rectangle("fill", UI.left, UI.top, UI.right - UI.left, UI.bottom - UI.top)
+  UI.panel(L.PX, L.PY, L.PW, L.PH, 0.95)
+  UI.ctext("Options", 640, L.titleY, L.titleSize, UI.GOLD, true)
 
   drawSlider(1, "Music volume", Options.music)
   drawSlider(2, "Sound effects", Options.sfx)
   local note
-  if Sfx.muted then note = "Sound is muted (M)"
-  elseif not Music.enabled then note = "Music is switched off (N)" end
-  if note then UI.ctext(note, 640, ROW_Y[2] + 40, 15, { 0.95, 0.85, 0.65, 0.85 }) end
+  if Sfx.muted then note = UI.mobile and "Sound is muted" or "Sound is muted (M)"
+  elseif not Music.enabled then note = UI.mobile and "Music is switched off" or "Music is switched off (N)" end
+  if note then UI.ctext(note, 640, L.ROW_Y[2] + L.noteOff, L.noteSize, { 0.95, 0.85, 0.65, 0.85 }) end
 
-  local fs = love.window.getFullscreen()
-  UI.text("Window size", PX + 40, ROW_Y[3], 22, selected == 3 and UI.GOLD or UI.CREAM, "left", 190, true)
-  local w, h = love.window.getMode()
-  UI.text(fs and "Fullscreen" or string.format("%d × %d", w, h), SLIDER_X, ROW_Y[3], 22,
-    fs and UI.DIM or UI.CREAM, "center", SLIDER_W)
-  if not fs then
-    buttons.smaller:draw()
-    buttons.larger:draw()
+  if not UI.mobile then
+    local rSize, rFull = rowIndex("size"), rowIndex("full")
+    local fs = love.window.getFullscreen()
+    UI.text("Window size", L.labelX, L.ROW_Y[rSize], L.labelSize, selected == rSize and UI.GOLD or UI.CREAM, "left", L.labelW, true)
+    local w, h = love.window.getMode()
+    UI.text(fs and "Fullscreen" or string.format("%d × %d", w, h), L.SLIDER_X, L.ROW_Y[rSize], L.labelSize,
+      fs and UI.DIM or UI.CREAM, "center", L.SLIDER_W)
+    if not fs then
+      buttons.smaller:draw()
+      buttons.larger:draw()
+    end
+
+    UI.text("Fullscreen", L.labelX, L.ROW_Y[rFull], L.labelSize, selected == rFull and UI.GOLD or UI.CREAM, "left", L.labelW, true)
+    buttons.full:draw()
   end
 
-  UI.text("Fullscreen", PX + 40, ROW_Y[4], 22, selected == 4 and UI.GOLD or UI.CREAM, "left", 190, true)
-  buttons.full:draw()
-
-  UI.text("Card tracker", PX + 40, ROW_Y[5], 22, selected == 5 and UI.GOLD or UI.CREAM, "left", 190, true)
+  local rTracker = rowIndex("tracker")
+  UI.text("Card tracker", L.labelX, L.ROW_Y[rTracker], L.labelSize, selected == rTracker and UI.GOLD or UI.CREAM, "left", L.labelW, true)
   buttons.tracker:draw()
 
+  if UI.mobile then
+    local rQuips = rowIndex("quips")
+    UI.text("Opponent quips", L.labelX, L.ROW_Y[rQuips], L.labelSize, selected == rQuips and UI.GOLD or UI.CREAM, "left", L.labelW, true)
+    buttons.quips:draw()
+  end
+
+  local rDeck = rowIndex("deck")
   local st = Art.style()
-  UI.text("Card deck", PX + 40, ROW_Y[6], 22, selected == 6 and UI.GOLD or UI.CREAM, "left", 190, true)
-  UI.text(st.name, SLIDER_X, ROW_Y[6], 22, UI.CREAM, "center", SLIDER_W)
+  UI.text("Card deck", L.labelX, L.ROW_Y[rDeck], L.labelSize, selected == rDeck and UI.GOLD or UI.CREAM, "left", L.labelW, true)
+  UI.text(st.name, L.SLIDER_X, L.ROW_Y[rDeck], L.labelSize, UI.CREAM, "center", L.SLIDER_W)
   buttons.deckPrev:draw()
   buttons.deckNext:draw()
-  UI.ctext(st.blurb, 640, ROW_Y[6] + 42, 15, { 0.95, 0.85, 0.65, 0.85 })
+  UI.ctext(st.blurb, 640, L.blurbY, L.blurbSize, { 0.95, 0.85, 0.65, 0.85 })
   -- a fan of sample cards in the chosen style: the back, an ace, a pip card and a king
-  local cx, cy = PX + PW - 92, 420
   local sample = { false, C.id(2, 1), C.id(3, 5), C.id(1, 10) }
   for i, c in ipairs(sample) do
     local k = i - 2.5
-    Art.drawCard(c or nil, cx + k * 28, cy + math.abs(k) * 6, 62, k * 0.12, c and true or false)
+    Art.drawCard(c or nil, L.fanX + k * L.fanStep, L.fanY + math.abs(k) * 6, L.fanW, k * 0.12, c and true or false)
   end
 
   buttons.close:draw()
-  UI.ctext("Up / Down choose   ·   Left / Right change   ·   Esc closes", 640, PY + PH - 30, 14, { 1, 1, 1, 0.45 })
+  if UI.mobile then
+    UI.ctext("Tap outside to close", 640, L.hintY, L.hintSize, { 1, 1, 1, 0.45 })
+  else
+    UI.ctext("Up / Down choose   ·   Left / Right change   ·   Esc closes", 640, L.hintY, L.hintSize, { 1, 1, 1, 0.45 })
+  end
 end
 
 -- sliders first, then buttons, then click-outside-to-close
@@ -329,14 +425,14 @@ function Options.mousepressed(x, y, b)
       return
     end
   end
-  local fs = love.window.getFullscreen()
+  local fs = (not UI.mobile) and love.window.getFullscreen() or false
   for name, btn in pairs(buttons) do
     if (fs and (name == "smaller" or name == "larger")) then
       -- size arrows are hidden in fullscreen
     elseif btn:mousepressed(x, y, b) then return end
   end
   -- clicking outside the panel closes it
-  if x < PX or x > PX + PW or y < PY or y > PY + PH then Options.close() end
+  if x < L.PX or x > L.PX + L.PW or y < L.PY or y > L.PY + L.PH then Options.close() end
 end
 
 -- finish a drag: save, and play a sample sound for the effects slider
@@ -350,20 +446,23 @@ function Options.mousereleased()
 end
 
 function Options.keypressed(key)
+  local rowKey = ROW_KEY[selected]
   if key == "escape" or key == "o" then Options.close()
   elseif key == "up" then selected = (selected - 2) % ROWS + 1
   elseif key == "down" or key == "tab" then selected = selected % ROWS + 1
   elseif key == "left" or key == "right" then
     local dir = key == "left" and -1 or 1
-    if selected == 1 then nudge("music", dir)
-    elseif selected == 2 then nudge("sfx", dir)
-    elseif selected == 3 then stepSize(dir)
-    elseif selected == 4 then Options.toggleFullscreen()
-    elseif selected == 5 then Options.toggleTracker()
+    if rowKey == "music" then nudge("music", dir)
+    elseif rowKey == "sfx" then nudge("sfx", dir)
+    elseif rowKey == "size" then stepSize(dir)
+    elseif rowKey == "full" then Options.toggleFullscreen()
+    elseif rowKey == "tracker" then Options.toggleTracker()
+    elseif rowKey == "quips" then Portrait.toggleQuips()
     else stepDeck(dir) end
   elseif key == "return" or key == "kpenter" or key == "space" then
-    if selected == 4 then Options.toggleFullscreen()
-    elseif selected == 5 then Options.toggleTracker()
+    if rowKey == "full" then Options.toggleFullscreen()
+    elseif rowKey == "tracker" then Options.toggleTracker()
+    elseif rowKey == "quips" then Portrait.toggleQuips()
     else Options.close() end
   end
 end

@@ -46,9 +46,14 @@ function Result.enter(g, lvl, ctx)
     if r == 1 then partner:event("gameWon") elseif r == 2 then partner:event("gameLost") else partner:setBase("neutral") end
   end
   counting = { countingCards(g.captured[1]), countingCards(g.captured[2]) }
+  local pf = UI.phoneFactor
+  local bw = math.floor(230 + 50 * pf + 0.5)
+  local bh = math.floor(56 + 12 * pf + 0.5)
+  local by = math.floor(708 - 10 * pf + 0.5)
+  local bsz = math.floor(24 + 6 * pf + 0.5)
   buttons = {
-    UI.button((match and not mw) and "Next game" or (match and "New match" or "Play again"), 640 - 250, 708, 230, 56, again, { size = 24, color = { 0.16, 0.38, 0.20 } }),
-    UI.button("Main menu", 640 + 20, 708, 230, 56, function() SwitchScene("menu") end, { size = 24 }),
+    UI.button((match and not mw) and "Next game" or (match and "New match" or "Play again"), 640 - bw - 20, by, bw, bh, again, { size = bsz, color = { 0.16, 0.38, 0.20 } }),
+    UI.button("Main menu", 640 + 20, by, bw, bh, function() SwitchScene("menu") end, { size = bsz }),
   }
 end
 
@@ -80,10 +85,11 @@ function Result.draw()
   local mw = match and Match.winner(match)
   if mw == 1 then title, color = n == 4 and "Your team wins the match!" or "You win the match!", { 0.65, 1, 0.6, 1 }
   elseif mw == 2 then title, color = them .. (n == 4 and " win the match" or " wins the match"), { 1, 0.6, 0.5, 1 } end
+  local pf, ex = UI.phoneFactor, UI.extraX
   local pop = math.min(1, t * 3)
-  UI.ctext(title, 640, 30 + (1 - pop) * 20, 64, { color[1], color[2], color[3], pop }, true)
+  UI.ctext(title, 640, 26 + (1 - pop) * 20, math.floor(64 + 8 * pf + 0.5), { color[1], color[2], color[3], pop }, true)
   local us = n == 4 and ("You & " .. short(partner)) or "You"
-  UI.ctext(string.format("%s  %d   —   %d  %s", us, game.scores[1], game.scores[2], them), 640, 112, 34, UI.CREAM, true)
+  UI.ctext(string.format("%s  %d   —   %d  %s", us, game.scores[1], game.scores[2], them), 640, 110, math.floor(34 + 6 * pf + 0.5), UI.CREAM, true)
   local key = Stats.key(level, n)
   local info = (n == 4 and "2 vs 2   ·   " or "") .. AI.LABELS[level] .. " difficulty   ·   " .. Stats.line(key)
   -- cards still in the deck or hands mean the game was ended early
@@ -92,11 +98,11 @@ function Result.draw()
   if unplayed > 0 then
     info = "Ended early — " .. unplayed .. " cards left unplayed   ·   " .. info
   end
-  UI.ctext(info, 640, 158, 16, UI.DIM)
+  UI.ctext(info, 640, 158, math.floor(16 + 6 * pf + 0.5), UI.DIM)
   if match then
     local line = string.format("%s  ·  game %d   ·   Match:  %s %d  –  %d %s", Match.label(match.bestOf),
       Match.gameNo(match) - 1, n == 4 and "Your team" or "You", match.wins[1], match.wins[2], them)
-    UI.ctext(line, 640, 184, 18, UI.GOLD)
+    UI.ctext(line, 640, 186, math.floor(18 + 6 * pf + 0.5), UI.GOLD)
   end
 
   local rows
@@ -105,18 +111,20 @@ function Result.draw()
   else
     rows = { { "Your counting cards", 1, 330 }, { opp:name() .. "'s counting cards", 2, 555 } }
   end
+  local px = math.floor(60 - ex * 0.7)
+  local pw = math.floor(1160 + ex * 1.4)
   for _, row in ipairs(rows) do
     local label, p, y = row[1], row[2], row[3]
     local cards = counting[p]
-    UI.panel(60, y - 100, 1160, 200, 0.55)
-    UI.text(label, 80, y - 92, 18, UI.GOLD)
-    UI.text(game.scores[p] .. " pts  ·  " .. #game.captured[p] .. " cards taken", 80, y + 72, 15, UI.DIM)
+    UI.panel(px, y - 100, pw, 200, 0.55)
+    UI.text(label, px + 20, y - 92, math.floor(18 + 6 * pf + 0.5), UI.GOLD)
+    UI.text(game.scores[p] .. " pts  ·  " .. #game.captured[p] .. " cards taken", px + 20, y + 72 - 4 * pf, math.floor(15 + 5 * pf + 0.5), UI.DIM)
     local k = #cards
     if k == 0 then
-      UI.ctext("No counting cards", 640, y - 10, 20, UI.DIM)
+      UI.ctext("No counting cards", 640, y - 10, math.floor(20 + 6 * pf + 0.5), UI.DIM)
     else
-      local w = 74
-      local step = math.min(w + 8, 1080 / math.max(1, k))
+      local w = math.floor(74 + 24 * pf + 0.5)
+      local step = math.min(w + 8, (pw - 60) / math.max(1, k))
       local x0 = 640 - step * (k - 1) / 2
       for i, c in ipairs(cards) do
         -- cards slide and fade in one after another
@@ -127,13 +135,16 @@ function Result.draw()
   end
 
   -- the opponent (and your partner), with their final expressions and parting words
-  opp:draw(130, 92, 96)
-  opp:drawPlaque(130, 92, 96)
-  opp:drawBubble(62, 194, 130, 184)
+  local ptw = math.floor(96 + 12 * pf + 0.5)
+  local ox = math.floor(130 - ex * 0.5)
+  opp:draw(ox, 92, ptw)
+  opp:drawPlaque(ox, 92, ptw)
+  opp:drawBubble(ox - 68, 194, ox, 184)
   if partner then
-    partner:draw(1150, 92, 96)
-    partner:drawPlaque(1150, 92, 96)
-    partner:drawBubble(1218, 194, 1150, 184, true)
+    local rx = math.floor(1150 + ex * 0.5)
+    partner:draw(rx, 92, ptw)
+    partner:drawPlaque(rx, 92, ptw)
+    partner:drawBubble(rx + 68, 194, rx, 184, true)
   end
 
   for _, b in ipairs(buttons) do b:draw() end

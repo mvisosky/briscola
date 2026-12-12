@@ -517,14 +517,18 @@ end
 
 -- Name plaque under a portrait drawn at cx, cy with width w
 function Portrait:drawPlaque(cx, cy, w, sub)
+  local pf = UI.phoneFactor
   local y = cy + w * 7 / 12 + 4
-  local pw = math.max(w * 1.15, UI.textWidth(self.char.name, 17) + 28)
-  lg.setColor(0, 0, 0, 0.3); lg.rectangle("fill", cx - pw / 2 + 2, y + 3, pw, 26, 5, 5)
-  col(P.redD); lg.rectangle("fill", cx - pw / 2, y, pw, 26, 5, 5)
-  lg.setLineWidth(1.5); col(P.gold); lg.rectangle("line", cx - pw / 2 + 2, y + 2, pw - 4, 22, 4, 4)
+  local nameSize = math.floor(17 + 5 * pf + 0.5)
+  local subSize = math.floor(13 + 4 * pf + 0.5)
+  local h = math.floor(26 + 6 * pf + 0.5)
+  local pw = math.max(w * 1.15, UI.textWidth(self.char.name, nameSize) + 28)
+  lg.setColor(0, 0, 0, 0.3); lg.rectangle("fill", cx - pw / 2 + 2, y + 3, pw, h, 5, 5)
+  col(P.redD); lg.rectangle("fill", cx - pw / 2, y, pw, h, 5, 5)
+  lg.setLineWidth(1.5); col(P.gold); lg.rectangle("line", cx - pw / 2 + 2, y + 2, pw - 4, h - 4, 4, 4)
   lg.setLineWidth(1)
-  UI.text(self.char.name, cx - pw / 2, y + 3, 17, UI.CREAM, "center", pw, true)
-  if sub then UI.text(sub, cx - 100, y + 30, 13, UI.DIM, "center", 200) end
+  UI.text(self.char.name, cx - pw / 2, y + math.floor((h - UI.textHeight(nameSize)) / 2 + 0.5), nameSize, UI.CREAM, "center", pw, true)
+  if sub then UI.text(sub, cx - 130, y + h + 4, subSize, UI.DIM, "center", 260) end
 end
 
 -- Speech bubble. (x, y) = top-left; tail points at (tx, ty). alignRight: x is the right edge.
@@ -535,7 +539,7 @@ function Portrait:drawBubble(x, y, tx, ty, alignRight)
   if not b then return end
   local a = math.min(1, b.t * 6, (b.dur - b.t) * 3)
   if a <= 0 then return end
-  local size = 16
+  local size = math.floor(16 + 5 * UI.phoneFactor + 0.5)
   local bw = UI.textWidth(b.text, size) + 26
   local bh = UI.textHeight(size) + 14
   if alignRight then x = x - bw end

@@ -30,7 +30,7 @@ function UI.resize(w, h)
     UI.bottom = (sy + sh - UI.oy) / UI.scale
     UI.extraX = math.min(180, math.max(0, -UI.left))
     local shortDp = math.min(sw, sh)
-    UI.phoneFactor = math.max(0, math.min(1, (600 - shortDp) / 180))
+    UI.phoneFactor = math.max(0, math.min(1, (600 - shortDp) / 150))
   else
     UI.left, UI.top, UI.right, UI.bottom = 0, 0, UI.VW, UI.VH
     UI.extraX = 0

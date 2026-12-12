@@ -55,35 +55,35 @@ local function makeLayout()
     }
   end
   local pf, ex = UI.phoneFactor, UI.extraX
-  local pw = math.min(1340, math.floor(1040 + ex * 1.55))
-  local ph = 752
+  local pw = math.min(1380, math.floor(1040 + ex * 1.55 + 40 * pf))
+  local ph = math.floor(752 + 12 * pf)
   local px = math.floor(640 - pw / 2)
   local py = math.floor((800 - ph) / 2)
   local rowY = { 126, 222, 320, 416, 512 }
-  local labelSize = math.floor(29 + 5 * pf + 0.5)
+  local labelSize = math.floor(29 + 7 * pf + 0.5)
   local labelH = UI.textHeight(labelSize)
-  local bh = math.floor(62 + 8 * pf + 0.5)
-  local closeW = math.floor(250 + 40 * pf)
-  local closeH = math.floor(62 + 8 * pf + 0.5)
+  local bh = math.floor(62 + 10 * pf + 0.5)
+  local closeW = math.floor(250 + 50 * pf)
+  local closeH = math.floor(62 + 10 * pf + 0.5)
   return {
     PX = px, PY = py, PW = pw, PH = ph,
     ROW_Y = rowY,
-    SLIDER_X = px + math.floor(360 + 40 * pf),
+    SLIDER_X = px + math.floor(360 + 60 * pf),
     SLIDER_W = math.floor(380 + ex * 0.65),
-    labelX = px + 48, labelW = math.floor(290 + 30 * pf), labelSize = labelSize,
-    titleY = py + 18, titleSize = math.floor(48 + 6 * pf + 0.5),
-    pctGap = 26, pctW = 110,
-    trackH = 16, knobR = 22, trackYOff = math.floor(labelH / 2),
-    noteOff = 50, noteSize = math.floor(19 + 3 * pf + 0.5),
-    blurbY = rowY[5] + 72, blurbSize = math.floor(20 + 3 * pf + 0.5),
-    fanX = px + pw - math.floor(148 + 42 * pf), fanY = 414,
-    fanW = math.floor(92 + 24 * pf), fanStep = math.floor(40 + 12 * pf),
-    bh = bh, arrowW = math.floor(76 + 12 * pf + 0.5),
-    btnSize = math.floor(27 + 4 * pf + 0.5), arrowSize = math.floor(30 + 4 * pf + 0.5),
+    labelX = px + 48, labelW = math.floor(290 + 50 * pf), labelSize = labelSize,
+    titleY = py + 16, titleSize = math.floor(48 + 8 * pf + 0.5),
+    pctGap = 26, pctW = 120,
+    trackH = math.floor(16 + 4 * pf + 0.5), knobR = math.floor(22 + 4 * pf + 0.5), trackYOff = math.floor(labelH / 2),
+    noteOff = 50, noteSize = math.floor(19 + 5 * pf + 0.5),
+    blurbY = rowY[5] + 72, blurbSize = math.floor(20 + 5 * pf + 0.5),
+    fanX = px + pw - math.floor(148 + 52 * pf), fanY = 414,
+    fanW = math.floor(92 + 36 * pf), fanStep = math.floor(40 + 16 * pf),
+    bh = bh, arrowW = math.floor(76 + 14 * pf + 0.5),
+    btnSize = math.floor(27 + 6 * pf + 0.5), arrowSize = math.floor(30 + 6 * pf + 0.5),
     yOff = math.floor((bh - labelH) / 2),
     closeW = closeW, closeH = closeH, closeY = py + ph - closeH - 54,
-    closeSize = math.floor(27 + 4 * pf + 0.5),
-    hintY = py + ph - 36, hintSize = math.floor(19 + 3 * pf + 0.5),
+    closeSize = math.floor(27 + 6 * pf + 0.5),
+    hintY = py + ph - 36, hintSize = math.floor(19 + 4 * pf + 0.5),
   }
 end
 

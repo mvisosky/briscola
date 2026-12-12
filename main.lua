@@ -147,6 +147,7 @@ function love.load(args)
   Options.applyDeck() -- before Art.load draws the cards
   if not shots and not UI.mobile then Options.applyWindow() end -- dev screenshots and mobile keep native window size
   UI.resize(lg.getDimensions())
+  Art.largeIndices = UI.phoneFactor > 0.5
   Art.buildFelt(lg.getDimensions())
   Art.load() -- after any window-mode change, which can wipe canvases
   Stats.load()
@@ -160,6 +161,11 @@ end
 -- Keep the virtual layout and the felt background matched to the window.
 function love.resize(w, h)
   UI.resize(w, h)
+  local wantLarge = UI.phoneFactor > 0.5
+  if Art.largeIndices ~= wantLarge then
+    Art.largeIndices = wantLarge
+    Art.reload()
+  end
   Art.buildFelt(w, h)
   if Options.resize then Options.resize() end
   if current and current.resize then current.resize() end
@@ -216,9 +222,13 @@ function love.draw()
   lg.pop()
 end
 
+local lastTouchAt, lastTouchX, lastTouchY = -1, 0, 0
+local lastTouchRelAt = -1
+
 -- Input goes to the topmost layer only: gallery, then Options, then the current scene.
 function love.mousepressed(x, y, b, istouch)
   if UI.mobile and istouch then return end
+  if UI.mobile and (love.timer.getTime() - lastTouchAt) < 0.05 and math.abs(x - lastTouchX) < 16 and math.abs(y - lastTouchY) < 16 then return end
   if gallery then gallery = false return end
   local vx, vy = UI.toVirtual(x, y)
   if Options.open then Options.mousepressed(vx, vy, b) return end
@@ -226,11 +236,12 @@ function love.mousepressed(x, y, b, istouch)
 end
 
 function love.mousereleased(x, y, b, istouch)
-  if UI.mobile and istouch then return end
+  if UI.mobile and (istouch or (love.timer.getTime() - lastTouchRelAt) < 0.05) then return end
   if Options.open then Options.mousereleased() end
 end
 
 function love.touchpressed(id, x, y)
+  lastTouchAt, lastTouchX, lastTouchY = love.timer.getTime(), x, y
   if gallery then gallery = false return end
   local vx, vy = UI.toVirtual(x, y)
   if Options.open then
@@ -252,6 +263,7 @@ function love.touchmoved(id, x, y)
 end
 
 function love.touchreleased(id, x, y)
+  lastTouchRelAt = love.timer.getTime()
   local vx, vy = UI.toVirtual(x, y)
   if Options.open then
     if Options.touchreleased then Options.touchreleased(id, vx, vy) end

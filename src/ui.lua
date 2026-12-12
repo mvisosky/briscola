@@ -6,7 +6,9 @@ UI.VW, UI.VH = 1280, 800
 UI.scale, UI.ox, UI.oy = 1, 0, 0
 UI.left, UI.top, UI.right, UI.bottom = 0, 0, 1280, 800
 UI.extraX = 0       -- extra horizontal virtual margin per side on widescreen mobile displays
-UI.phoneFactor = 0  -- 1 on phones (<= 420dp short side), 0 on tablets (>= 600dp) and desktop
+UI.extraY = 0       -- extra vertical virtual margin per side on tall portrait phones
+UI.portrait = false -- true on portrait mobile phones (720x1280 virtual space)
+UI.phoneFactor = 0  -- 1 on phones (<= 450dp short side), 0 on tablets (>= 600dp) and desktop
 UI.mobile = (love.system and (love.system.getOS() == "Android" or love.system.getOS() == "iOS")) or false
 
 local fontCache = {}
@@ -15,7 +17,7 @@ local function fontScale()
   return UI.scale * (lg.getDPIScale and lg.getDPIScale() or 1)
 end
 
--- Fit the 1280x800 virtual screen inside the window (or safe area on mobile), centred, keeping its shape.
+-- Fit the virtual screen inside the window (or safe area on mobile), centred, keeping its shape.
 function UI.resize(w, h)
   local prevScale = fontScale()
   local sx, sy, sw, sh = 0, 0, w, h
@@ -25,25 +27,44 @@ function UI.resize(w, h)
       sx, sy, sw, sh = ax, ay, aw, ah
     end
   end
+  UI.portrait = UI.mobile and (sh > sw) or false
+  if UI.portrait then UI.VW, UI.VH = 720, 1280 else UI.VW, UI.VH = 1280, 800 end
   UI.scale = math.min(sw / UI.VW, sh / UI.VH)
   UI.ox = sx + (sw - UI.VW * UI.scale) / 2
   UI.oy = sy + (sh - UI.VH * UI.scale) / 2
   if UI.mobile then
-    UI.left = (sx - UI.ox) / UI.scale
-    UI.top = (sy - UI.oy) / UI.scale
-    UI.right = (sx + sw - UI.ox) / UI.scale
-    UI.bottom = (sy + sh - UI.oy) / UI.scale
-    UI.extraX = math.min(180, math.max(0, -UI.left))
+    UI.left = (0 - UI.ox) / UI.scale
+    UI.top = (0 - UI.oy) / UI.scale
+    UI.right = (w - UI.ox) / UI.scale
+    UI.bottom = (h - UI.oy) / UI.scale
+    local safeLeft = (sx - UI.ox) / UI.scale
+    local safeTop = (sy - UI.oy) / UI.scale
+    local safeRight = (sx + sw - UI.ox) / UI.scale
+    local safeBottom = (sy + sh - UI.oy) / UI.scale
+    UI.extraX = UI.portrait and 0 or math.min(180, math.max(0, math.min(-safeLeft, safeRight - UI.VW)))
+    UI.extraY = UI.portrait and math.min(180, math.max(0, math.min(-safeTop, safeBottom - UI.VH))) or 0
     local shortDp = math.min(sw, sh)
     UI.phoneFactor = math.max(0, math.min(1, (600 - shortDp) / 150))
   else
     UI.left, UI.top, UI.right, UI.bottom = 0, 0, UI.VW, UI.VH
     UI.extraX = 0
+    UI.extraY = 0
     UI.phoneFactor = 0
   end
   if math.abs(fontScale() - prevScale) > 1e-4 or next(fontCache) == nil then
     fontCache = {}
   end
+end
+
+-- Clip drawing to a virtual-coordinate rectangle, or clear scissor when x is nil.
+function UI.setScissor(x, y, w, h)
+  if not x then lg.setScissor() return end
+  lg.setScissor(
+    math.floor(UI.ox + x * UI.scale),
+    math.floor(UI.oy + y * UI.scale),
+    math.max(0, math.ceil(w * UI.scale)),
+    math.max(0, math.ceil(h * UI.scale))
+  )
 end
 
 -- window pixels -> virtual coordinates
@@ -169,7 +190,20 @@ function Button:draw()
   local th = UI.textHeight(size)
   local subSize = self.opts.subSize or 15
   local noteSize = self.opts.noteSize or 12
-  if self.opts.icon then
+  if self.opts.icon and self.opts.iconTop then
+    -- portrait tile layout: portrait centered at top, then title / subtitle / note stacked beneath
+    local iw = self.opts.iconW or math.floor(ht * 0.42)
+    local ih = iw * 7 / 6
+    self.opts.icon(x + w / 2, y + 14 + ih / 2, iw)
+    local tx, tw = x + 10, w - 20
+    local top = y + 18 + ih
+    UI.text(self.label, tx, top, size, UI.CREAM, "center", tw, true)
+    if self.opts.sub then UI.text(self.opts.sub, tx, top + th + 2, subSize, UI.GOLD, "center", tw) end
+    if self.opts.note then
+      local sh = self.opts.sub and (UI.textHeight(subSize) + 2) or 0
+      UI.text(self.opts.note, tx, top + th + sh + 4, noteSize, { 0.95, 0.85, 0.65, 0.85 }, "center", tw)
+    end
+  elseif self.opts.icon then
     -- icon on the left (e.g. a portrait), then title / subtitle / small note
     local iw = self.opts.iconW or ht
     self.opts.icon(x + 12 + iw / 2, y + ht / 2, iw)

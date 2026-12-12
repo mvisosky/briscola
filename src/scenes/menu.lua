@@ -13,6 +13,8 @@ local Match = require "src.match"
 local Menu = {}
 local buttons, modeButtons, showRules, closeButton, t, ML
 local portraits = {}
+local rulesScroll, rulesMaxScroll = 0, 0
+local rulesDragId, rulesDragY, rulesDragged = nil, nil, false
 
 local MODE_FILE = "mode.txt"
 local MATCH_FILE = "match.txt"
@@ -65,7 +67,7 @@ local function makeLayout()
     return {
       titleY = 40, titleSize = 92,
       subY = 146, subSize = 22,
-      aceY = 300, aceW = 130, aceSpacing = 92, aceArc = 14,
+      aceY = 300, aceW = 130, aceSpacing = 92, aceArc = 14, showAces = true,
       bw = 262, bh = 96, gap = 14, diffY = 462,
       diffSize = 26, diffSub = nil, diffNote = nil, iconW = 62,
       statsGap = 10, statsSize = 14,
@@ -76,6 +78,37 @@ local function makeLayout()
       rTitleY = 58, rTitleSize = 38,
       rBodyY = 118, rBodySize = 19, rBulletX = 214, rTextX = 232, rTextW = 840, rLineGap = 14,
       closeW = 180, closeH = 48, closeY = 690, closeSize = 22,
+    }
+  end
+  if UI.portrait then
+    local ey = UI.extraY
+    local topY = -ey
+    local botY = 1280 + ey
+    local diffY = math.floor(topY + 206 + ey * 0.25)
+    local bw, bh, gap = 332, 236, 20
+    local modeY = diffY + bh * 2 + gap + 28
+    local matchY = modeY + 96
+    local actY = matchY + 92
+    local quitY = actY + 98
+    local rx, ry, rw, rh = 22, topY + 24, 676, (botY - topY) - 48
+    local closeW, closeH = 320, 78
+    return {
+      portrait = true, cx = 360, showAces = false, grid = true,
+      titleY = topY + 28 + math.floor(ey * 0.1), titleSize = 98,
+      subY = topY + 136 + math.floor(ey * 0.1), subSize = 28,
+      bw = bw, bh = bh, gap = gap, diffY = diffY,
+      diffSize = 36, diffSub = 24, diffNote = 20, iconW = 92,
+      statsGap = 8, statsSize = 22,
+      modeY = modeY, modeH = 80, modeSize = 30,
+      matchY = matchY, matchH = 76, matchSize = 30,
+      actY = actY, actH = 82, actSize = 30,
+      quitY = (quitY + 72 <= botY - 46) and quitY or nil, quitH = 72,
+      hintY = botY - 38, hintSize = 22,
+      rx = rx, ry = ry, rw = rw, rh = rh,
+      rTitleY = ry + 22, rTitleSize = 48,
+      rViewY = ry + 96, rViewH = rh - 208,
+      rBodyY = ry + 96, rBodySize = 31, rBulletX = rx + 36, rTextX = rx + 56, rTextW = rw - 92, rLineGap = 22,
+      closeW = closeW, closeH = closeH, closeY = ry + rh - closeH - 20, closeSize = 32,
     }
   end
   local pf, ex = UI.phoneFactor, UI.extraX
@@ -96,6 +129,7 @@ local function makeLayout()
   local closeW = math.floor(220 + 50 * pf)
   local closeH = math.floor(58 + 10 * pf + 0.5)
   return {
+    cx = 640, showAces = true,
     titleY = 4, titleSize = math.floor(104 + 6 * pf + 0.5),
     subY = math.floor(114 - 8 * pf + 0.5), subSize = math.floor(25 + 4 * pf + 0.5),
     aceY = math.floor(294 - 16 * pf + 0.5), aceW = math.floor(136 + 20 * pf + 0.5),
@@ -125,7 +159,7 @@ end
 local function build()
   ML = makeLayout()
   local bw, bh, gap = ML.bw, ML.bh, ML.gap
-  local x0 = 640 - (bw * 4 + gap * 3) / 2
+  local x0 = (ML.cx or 640) - (ML.grid and (bw * 2 + gap) / 2 or (bw * 4 + gap * 3) / 2)
   local colors = { { 0.16, 0.38, 0.20 }, { 0.55, 0.38, 0.06 }, { 0.45, 0.07, 0.10 }, { 0.30, 0.08, 0.36 } }
   buttons = {}
   for i, lvl in ipairs({ "easy", "medium", "hard", "insane" }) do
@@ -142,17 +176,37 @@ local function build()
     local who = portraits[face] or Portrait.new(face)
     portraits[face] = who
     sub = sub or who:name()
-    note = note or who.char.blurb
-    buttons[#buttons + 1] = UI.button(({ "Easy", "Medium", "Hard", "Insane" })[i], x0 + (i - 1) * (bw + gap), ML.diffY, bw, bh,
+    note = ML.grid and Stats.line(Stats.key(lvl, Menu.players)) or (note or who.char.blurb)
+    local bx = ML.grid and (x0 + ((i - 1) % 2) * (bw + gap)) or (x0 + (i - 1) * (bw + gap))
+    local by = ML.grid and (ML.diffY + math.floor((i - 1) / 2) * (bh + gap)) or ML.diffY
+    buttons[#buttons + 1] = UI.button(({ "Easy", "Medium", "Hard", "Insane" })[i], bx, by, bw, bh,
       function() start(lvl) end, { sub = sub, note = note, size = ML.diffSize, subSize = ML.diffSub, noteSize = ML.diffNote,
-        color = colors[i], iconW = ML.iconW, icon = function(cx, cy, w) who:draw(cx, cy + 3, w) end })
+        color = colors[i], iconW = ML.iconW, iconTop = ML.grid, icon = function(cx, cy, w) who:draw(cx, cy + 3, w) end })
     buttons[#buttons].level = lvl
     buttons[#buttons].face = face
   end
   local on, off = { 0.16, 0.38, 0.20 }, { 0.10, 0.14, 0.12 }
-  if UI.mobile then
+  if ML.portrait then
+    local x1, x2, cw = 18, 370, 332
+    buttons[#buttons + 1] = UI.button("How to play", x1, ML.actY, cw, ML.actH, function() showRules = true; rulesScroll = 0 end,
+      { size = ML.actSize, color = { 0.12, 0.22, 0.30 } })
+    buttons[#buttons + 1] = UI.button("Options", x2, ML.actY, cw, ML.actH, function() Options.show() end,
+      { size = ML.actSize, color = { 0.12, 0.22, 0.30 } })
+    if ML.quitY then
+      buttons[#buttons + 1] = UI.button("Quit", x1, ML.quitY, 684, ML.quitH, function() love.event.quit() end,
+        { size = 28, color = { 0.25, 0.25, 0.25 } })
+    end
+    modeButtons = {
+      UI.button("1 vs 1", x1, ML.modeY, cw, ML.modeH, function() setPlayers(2); build() end,
+        { size = ML.modeSize, color = Menu.players == 2 and on or off }),
+      UI.button("2 vs 2 · partners", x2, ML.modeY, cw, ML.modeH, function() setPlayers(4); build() end,
+        { size = 28, color = Menu.players == 4 and on or off }),
+      UI.button("Match: " .. Match.label(Menu.bestOf), x1, ML.matchY, 684, ML.matchH, function() cycleMatch(); build() end,
+        { size = ML.matchSize, color = Menu.bestOf > 1 and { 0.55, 0.38, 0.06 } or off }),
+    }
+  elseif UI.mobile then
     local x = ML.rowX0
-    buttons[#buttons + 1] = UI.button("How to play", x, ML.actY, ML.aw, ML.actH, function() showRules = true end,
+    buttons[#buttons + 1] = UI.button("How to play", x, ML.actY, ML.aw, ML.actH, function() showRules = true; rulesScroll = 0 end,
       { size = ML.actSize, color = { 0.12, 0.22, 0.30 } })
     buttons[#buttons + 1] = UI.button("Options", x + ML.aw + ML.rowGap, ML.actY, ML.aw, ML.actH, function() Options.show() end,
       { size = ML.actSize, color = { 0.12, 0.22, 0.30 } })
@@ -167,7 +221,7 @@ local function build()
         { size = ML.modeSize, color = Menu.bestOf > 1 and { 0.55, 0.38, 0.06 } or off }),
     }
   else
-    buttons[#buttons + 1] = UI.button("How to play", 640 - 310, ML.actY, 200, ML.actH, function() showRules = true end, { size = ML.actSize, color = { 0.12, 0.22, 0.30 } })
+    buttons[#buttons + 1] = UI.button("How to play", 640 - 310, ML.actY, 200, ML.actH, function() showRules = true; rulesScroll = 0 end, { size = ML.actSize, color = { 0.12, 0.22, 0.30 } })
     buttons[#buttons + 1] = UI.button("Options", 640 - 100, ML.actY, 200, ML.actH, function() Options.show() end, { size = ML.actSize, color = { 0.12, 0.22, 0.30 } })
     buttons[#buttons + 1] = UI.button("Quit", 640 + 110, ML.actY, 200, ML.actH, function() love.event.quit() end, { size = ML.actSize, color = { 0.25, 0.25, 0.25 } })
     modeButtons = {
@@ -179,7 +233,7 @@ local function build()
         { size = ML.modeSize, color = Menu.bestOf > 1 and { 0.55, 0.38, 0.06 } or off }),
     }
   end
-  closeButton = UI.button("Close", math.floor(640 - ML.closeW / 2), ML.closeY,
+  closeButton = UI.button("Close", math.floor((ML.cx or 640) - ML.closeW / 2), ML.closeY,
     ML.closeW, ML.closeH, function() showRules = false end, { size = ML.closeSize })
 end
 
@@ -224,31 +278,36 @@ end
 
 -- title, animated aces, buttons with records, and the rules overlay if open
 function Menu.draw()
-  -- fanned aces
-  local cards = { C.id(1, 1), C.id(2, 1), C.id(3, 1), C.id(4, 1) }
-  -- a slow wave rolls across the fan: each card rises and falls a beat after its
-  -- neighbour, leaning gently into the motion
-  for i, c in ipairs(cards) do
-    local k = i - 2.5
-    local phase = t * 1.1 - i * 0.85
-    local bob = math.sin(phase) * 9 + math.sin(t * 0.47 + i * 1.7) * 2.5
-    local sway = math.cos(phase) * 0.035
-    local drift = math.sin(t * 0.6 - i * 0.85) * 3
-    Art.drawCard(c, 640 + k * ML.aceSpacing + drift, ML.aceY + math.abs(k) * ML.aceArc + bob, ML.aceW, k * 0.16 + sway, true)
+  local cx = ML.cx or 640
+  if ML.showAces then
+    -- fanned aces
+    local cards = { C.id(1, 1), C.id(2, 1), C.id(3, 1), C.id(4, 1) }
+    -- a slow wave rolls across the fan: each card rises and falls a beat after its
+    -- neighbour, leaning gently into the motion
+    for i, c in ipairs(cards) do
+      local k = i - 2.5
+      local phase = t * 1.1 - i * 0.85
+      local bob = math.sin(phase) * 9 + math.sin(t * 0.47 + i * 1.7) * 2.5
+      local sway = math.cos(phase) * 0.035
+      local drift = math.sin(t * 0.6 - i * 0.85) * 3
+      Art.drawCard(c, cx + k * ML.aceSpacing + drift, ML.aceY + math.abs(k) * ML.aceArc + bob, ML.aceW, k * 0.16 + sway, true)
+    end
   end
 
-  UI.ctext("BRISCOLA", 640, ML.titleY, ML.titleSize, UI.GOLD, true)
-  UI.ctext("Il classico gioco di carte italiano", 640, ML.subY, ML.subSize, UI.CREAM, true)
+  UI.ctext("BRISCOLA", cx, ML.titleY, ML.titleSize, UI.GOLD, true)
+  UI.ctext("Il classico gioco di carte italiano", cx, ML.subY, ML.subSize, UI.CREAM, true)
 
   for _, b in ipairs(buttons) do b:draw() end
   for _, b in ipairs(modeButtons) do b:draw() end
-  for _, b in ipairs(buttons) do
-    if b.level then
-      UI.text(Stats.line(Stats.key(b.level, Menu.players)), b.x, b.y + b.h + ML.statsGap, ML.statsSize, UI.DIM, "center", b.w)
+  if not ML.grid then
+    for _, b in ipairs(buttons) do
+      if b.level then
+        UI.text(Stats.line(Stats.key(b.level, Menu.players)), b.x, b.y + b.h + ML.statsGap, ML.statsSize, UI.DIM, "center", b.w)
+      end
     end
   end
   if UI.mobile then
-    UI.ctext("Tap a difficulty to begin", 640, ML.hintY, ML.hintSize, { 1, 1, 1, 0.45 })
+    UI.ctext("Tap a difficulty to begin", cx, ML.hintY, ML.hintSize, { 1, 1, 1, 0.45 })
   else
     UI.ctext("Choose a difficulty to begin   ·   Tab 1 vs 1 / 2 vs 2   ·   B match length   ·   O options   ·   F11 fullscreen   ·   M sound   ·   N music", 640, 760, 15, { 1, 1, 1, 0.45 })
   end
@@ -257,15 +316,30 @@ function Menu.draw()
     lg.setColor(0, 0, 0, 0.6)
     lg.rectangle("fill", UI.left, UI.top, UI.right - UI.left, UI.bottom - UI.top)
     UI.panel(ML.rx, ML.ry, ML.rw, ML.rh, 0.95)
-    UI.ctext(Menu.players == 4 and "How to play  ·  2 vs 2" or "How to play", 640, ML.rTitleY, ML.rTitleSize, UI.GOLD, true)
-    local y = ML.rBodyY
+    UI.ctext(Menu.players == 4 and "How to play  ·  2 vs 2" or "How to play", cx, ML.rTitleY, ML.rTitleSize, UI.GOLD, true)
     local bOff = math.floor(UI.textHeight(ML.rBodySize) * 0.52)
+    local startY = ML.rViewY and (ML.rViewY - rulesScroll) or ML.rBodyY
+    local y = startY
+    if ML.rViewY then UI.setScissor(ML.rx + 8, ML.rViewY, ML.rw - 16, ML.rViewH) end
     for _, line in ipairs(Menu.players == 4 and RULES4 or RULES) do
       lg.setColor(UI.GOLD)
       lg.circle("fill", ML.rBulletX, y + bOff, UI.mobile and 5 or 4)
       UI.text(line, ML.rTextX, y, ML.rBodySize, UI.CREAM, "left", ML.rTextW)
       -- measure the wrapped text to know where the next rule starts
       y = y + UI.wrapLines(line, ML.rBodySize, ML.rTextW) * UI.textHeight(ML.rBodySize) + ML.rLineGap
+    end
+    if ML.rViewY then
+      UI.setScissor()
+      local totalH = y - startY
+      rulesMaxScroll = math.max(0, totalH - ML.rViewH)
+      if rulesScroll > rulesMaxScroll then rulesScroll = rulesMaxScroll end
+      if rulesMaxScroll > 0 then
+        local trackH = ML.rViewH - 8
+        local thumbH = math.max(48, math.floor(trackH * ML.rViewH / totalH))
+        local thumbY = ML.rViewY + 4 + math.floor((trackH - thumbH) * (rulesScroll / rulesMaxScroll))
+        lg.setColor(0.86, 0.68, 0.28, 0.55)
+        lg.rectangle("fill", ML.rx + ML.rw - 14, thumbY, 6, thumbH, 3, 3)
+      end
     end
     closeButton:draw()
   end
@@ -282,6 +356,37 @@ function Menu.mousepressed(x, y, b)
   end
   for _, btn in ipairs(buttons) do if btn:mousepressed(x, y, b) then return end end
   for _, btn in ipairs(modeButtons) do if btn:mousepressed(x, y, b) then return end end
+end
+
+function Menu.touchpressed(id, x, y)
+  if showRules then
+    if closeButton:contains(x, y) then
+      closeButton:mousepressed(x, y, 1)
+      return
+    end
+    if x >= ML.rx and x <= ML.rx + ML.rw and y >= ML.ry and y <= ML.ry + ML.rh then
+      rulesDragId, rulesDragY, rulesDragged = id, y, false
+      return
+    end
+    showRules = false
+    return
+  end
+  Menu.mousepressed(x, y, 1)
+end
+
+function Menu.touchmoved(id, x, y)
+  if showRules and rulesDragId == id then
+    local dy = y - rulesDragY
+    if math.abs(dy) > 4 then rulesDragged = true end
+    rulesScroll = math.max(0, math.min(rulesMaxScroll, rulesScroll - dy))
+    rulesDragY = y
+  end
+end
+
+function Menu.touchreleased(id)
+  if rulesDragId == id then
+    rulesDragId, rulesDragY, rulesDragged = nil, nil, false
+  end
 end
 
 -- 1-4 start a game; Tab, B and O change settings; Esc closes the rules or quits

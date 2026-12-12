@@ -31,6 +31,15 @@ end
 
 local function buildButtons()
   local mw = match and Match.winner(match)
+  if UI.portrait then
+    local by = 1280 + UI.extraY - 108
+    local bw, bh, bsz = 326, 82, 32
+    buttons = {
+      UI.button((match and not mw) and "Next game" or (match and "New match" or "Play again"), 360 - bw - 14, by, bw, bh, again, { size = bsz, color = { 0.16, 0.38, 0.20 } }),
+      UI.button("Main menu", 360 + 14, by, bw, bh, function() SwitchScene("menu") end, { size = bsz }),
+    }
+    return
+  end
   local pf = UI.phoneFactor
   local bw = math.floor(230 + 50 * pf + 0.5)
   local bh = math.floor(56 + 12 * pf + 0.5)
@@ -95,6 +104,75 @@ function Result.draw()
   elseif mw == 2 then title, color = them .. (n == 4 and " win the match" or " wins the match"), { 1, 0.6, 0.5, 1 } end
   local pf, ex = UI.phoneFactor, UI.extraX
   local pop = math.min(1, t * 3)
+  if UI.portrait then
+    local ey = UI.extraY
+    local topY = -ey
+    local by = 1280 + ey - 108
+    local cx = 360
+    UI.text(title, 24, topY + 18 + (1 - pop) * 20, 48, { color[1], color[2], color[3], pop }, "center", 672, true)
+    local us = n == 4 and ("You & " .. short(partner)) or "You"
+    UI.text(us, 24, topY + 82, 23, { 0.72, 0.96, 0.72, 1 }, "center", 300, true)
+    UI.text(tostring(game.scores[1]), 24, topY + 112, 42, UI.CREAM, "center", 300, true)
+    UI.text("—", 324, topY + 116, 34, UI.DIM, "center", 72)
+    UI.text(them, 396, topY + 82, 23, { 1, 0.76, 0.70, 1 }, "center", 300, true)
+    UI.text(tostring(game.scores[2]), 396, topY + 112, 42, UI.CREAM, "center", 300, true)
+    local key = Stats.key(level, n)
+    local info = (n == 4 and "2 vs 2   ·   " or "") .. AI.LABELS[level] .. " difficulty   ·   " .. Stats.line(key)
+    local unplayed = #game.deck
+    for p = 1, game.n do unplayed = unplayed + #game.hands[p] end
+    if unplayed > 0 then
+      info = "Ended early — " .. unplayed .. " cards left unplayed   ·   " .. info
+    end
+    UI.text(info, 24, topY + 168, 20, UI.DIM, "center", 672)
+    if match then
+      local line = string.format("%s  ·  game %d   ·   Match:  %s %d  –  %d %s", Match.label(match.bestOf),
+        Match.gameNo(match) - 1, n == 4 and "Your team" or "You", match.wins[1], match.wins[2], them)
+      UI.text(line, 24, topY + (unplayed > 0 and 220 or 198), 21, UI.GOLD, "center", 672)
+    end
+    local ptw, py = 76, topY + (match and 308 or 284)
+    local ox = partner and 190 or 360
+    opp:draw(ox, py, ptw)
+    opp:drawPlaque(ox, py, ptw)
+    opp:drawBubble(ox - 50, py + 94, ox, py + 84)
+    if partner then
+      local rx = 530
+      partner:draw(rx, py, ptw)
+      partner:drawPlaque(rx, py, ptw)
+      partner:drawBubble(rx + 50, py + 94, rx, py + 84, true)
+    end
+    local panelsTop = py + 132
+    local gap = 22
+    local panelH = math.min(276, math.max(256, math.floor((by - 20 - panelsTop - gap) / 2)))
+    local totalH = panelH * 2 + gap
+    local startY = panelsTop + math.max(0, math.floor((by - 20 - panelsTop - totalH) / 2))
+    local rows = n == 4
+      and { { "Your team's counting cards", 1, startY }, { them .. "'s counting cards", 2, startY + panelH + gap } }
+      or { { "Your counting cards", 1, startY }, { opp:name() .. "'s counting cards", 2, startY + panelH + gap } }
+    local px, pw = 20, 680
+    local cardYOff = math.floor((44 + (panelH - 40)) / 2)
+    for _, row in ipairs(rows) do
+      local label, p, ry = row[1], row[2], row[3]
+      local cards = counting[p]
+      UI.panel(px, ry, pw, panelH, 0.55)
+      UI.text(label, px + 18, ry + 12, 24, UI.GOLD, "left", pw - 36)
+      UI.text(game.scores[p] .. " pts  ·  " .. #game.captured[p] .. " cards taken", px + 18, ry + panelH - 36, 22, UI.DIM, "left", pw - 36)
+      local k = #cards
+      local cardY = ry + cardYOff
+      if k == 0 then
+        UI.ctext("No counting cards", cx, cardY - 14, 26, UI.DIM)
+      else
+        local w = 100
+        local step = (k > 1) and math.min(w + 6, (pw - 36 - w) / (k - 1)) or 0
+        local x0 = cx - step * (k - 1) / 2
+        for i, c in ipairs(cards) do
+          local appear = math.min(1, math.max(0, (t - 0.2 - i * 0.04) * 5))
+          Art.drawCard(c, x0 + (i - 1) * step, cardY + (1 - appear) * 28, w, 0, true, { alpha = appear })
+        end
+      end
+    end
+    for _, b in ipairs(buttons) do b:draw() end
+    return
+  end
   UI.ctext(title, 640, 26 + (1 - pop) * 20, math.floor(64 + 8 * pf + 0.5), { color[1], color[2], color[3], pop }, true)
   local us = n == 4 and ("You & " .. short(partner)) or "You"
   UI.ctext(string.format("%s  %d   —   %d  %s", us, game.scores[1], game.scores[2], them), 640, 110, math.floor(34 + 6 * pf + 0.5), UI.CREAM, true)

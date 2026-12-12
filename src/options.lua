@@ -55,6 +55,38 @@ local function makeLayout()
       hintY = py + ph - 30, hintSize = 14,
     }
   end
+  if UI.portrait then
+    local ey = UI.extraY
+    local topY, botY = -ey, 1280 + ey
+    local pw = 672
+    local ph = math.min(1240, (botY - topY) - 48)
+    local px, py = 24, math.floor((1280 - ph) / 2)
+    local rowY = { py + 114, py + 244, py + 398, py + 502, py + 612 }
+    local labelSize = 35
+    local labelH = UI.textHeight(labelSize)
+    local bh = 72
+    local closeW, closeH = 320, 78
+    return {
+      portrait = true, cx = 360,
+      PX = px, PY = py, PW = pw, PH = ph,
+      ROW_Y = rowY,
+      SLIDER_X = px + 44, SLIDER_W = pw - 88,
+      labelX = px + 44, labelW = pw - 88, labelSize = labelSize,
+      titleY = py + 22, titleSize = 54,
+      pctGap = 0, pctW = pw - 88,
+      trackH = 22, knobR = 28, trackYOff = 62,
+      noteOff = 96, noteSize = 24,
+      deckRowOff = 56, blurbY = rowY[5] + 140, blurbSize = 23, blurbW = pw - 64,
+      fanX = 360, fanY = rowY[5] + 324,
+      fanW = 120, fanStep = 74,
+      bh = bh, toggleW = 220, arrowW = 92,
+      btnSize = 32, arrowSize = 36,
+      yOff = math.floor((bh - labelH) / 2),
+      closeW = closeW, closeH = closeH, closeY = py + ph - closeH - 54,
+      closeSize = 32,
+      hintY = py + ph - 38, hintSize = 22,
+    }
+  end
   local pf, ex = UI.phoneFactor, UI.extraX
   local pw = math.min(1380, math.floor(1040 + ex * 1.55 + 40 * pf))
   local ph = math.floor(752 + 12 * pf)
@@ -255,6 +287,28 @@ end
 -- create the overlay's buttons for the current screen dimensions
 local function build()
   L = makeLayout()
+  if L.portrait then
+    local sx, sw = L.SLIDER_X, L.SLIDER_W
+    local bh, arrowW, yOff = L.bh, L.arrowW, L.yOff
+    local rTracker = rowIndex("tracker")
+    local rQuips = rowIndex("quips")
+    local rDeck = rowIndex("deck")
+    local tx = L.PX + L.PW - 44 - L.toggleW
+    local deckY = L.ROW_Y[rDeck] + L.deckRowOff
+    buttons = {
+      tracker = UI.button("", tx, L.ROW_Y[rTracker] - yOff, L.toggleW, bh, function() selected = rTracker; Options.toggleTracker() end,
+        { size = L.btnSize, color = { 0.12, 0.22, 0.30 } }),
+      quips = UI.button("", tx, L.ROW_Y[rQuips] - yOff, L.toggleW, bh, function() selected = rQuips; Portrait.toggleQuips() end,
+        { size = L.btnSize, color = { 0.12, 0.22, 0.30 } }),
+      deckPrev = UI.button("<", sx, deckY, arrowW, bh, function() selected = rDeck; stepDeck(-1) end,
+        { size = L.arrowSize, color = { 0.12, 0.22, 0.30 } }),
+      deckNext = UI.button(">", sx + sw - arrowW, deckY, arrowW, bh, function() selected = rDeck; stepDeck(1) end,
+        { size = L.arrowSize, color = { 0.12, 0.22, 0.30 } }),
+      close = UI.button("Close", math.floor(L.cx - L.closeW / 2), L.closeY,
+        L.closeW, L.closeH, function() Options.close() end, { size = L.closeSize }),
+    }
+    return
+  end
   local sx, sw = L.SLIDER_X, L.SLIDER_W
   local bh, arrowW, yOff = L.bh, L.arrowW, L.yOff
   local rTracker = rowIndex("tracker")
@@ -353,21 +407,24 @@ local function drawSlider(row, label, value)
   lg.setLineWidth(UI.mobile and 3 or 2)
   lg.circle("line", kx, ty, L.knobR)
   lg.setLineWidth(1)
-  UI.text(string.format("%d%%", math.floor(value * 100 + 0.5)), L.SLIDER_X + L.SLIDER_W + L.pctGap, y, L.labelSize, UI.CREAM, "left", L.pctW)
+  UI.text(string.format("%d%%", math.floor(value * 100 + 0.5)),
+    L.portrait and L.labelX or (L.SLIDER_X + L.SLIDER_W + L.pctGap), y, L.labelSize, UI.CREAM,
+    L.portrait and "right" or "left", L.pctW)
 end
 
 function Options.draw()
+  local cx = L.cx or 640
   lg.setColor(0, 0, 0, 0.6)
   lg.rectangle("fill", UI.left, UI.top, UI.right - UI.left, UI.bottom - UI.top)
   UI.panel(L.PX, L.PY, L.PW, L.PH, 0.95)
-  UI.ctext("Options", 640, L.titleY, L.titleSize, UI.GOLD, true)
+  UI.ctext("Options", cx, L.titleY, L.titleSize, UI.GOLD, true)
 
   drawSlider(1, "Music volume", Options.music)
   drawSlider(2, "Sound effects", Options.sfx)
   local note
   if Sfx.muted then note = UI.mobile and "Sound is muted" or "Sound is muted (M)"
   elseif not Music.enabled then note = UI.mobile and "Music is switched off" or "Music is switched off (N)" end
-  if note then UI.ctext(note, 640, L.ROW_Y[2] + L.noteOff, L.noteSize, { 0.95, 0.85, 0.65, 0.85 }) end
+  if note then UI.ctext(note, cx, L.ROW_Y[2] + L.noteOff, L.noteSize, { 0.95, 0.85, 0.65, 0.85 }) end
 
   if not UI.mobile then
     local rSize, rFull = rowIndex("size"), rowIndex("full")
@@ -398,10 +455,15 @@ function Options.draw()
   local rDeck = rowIndex("deck")
   local st = Art.style()
   UI.text("Card deck", L.labelX, L.ROW_Y[rDeck], L.labelSize, selected == rDeck and UI.GOLD or UI.CREAM, "left", L.labelW, true)
-  UI.text(st.name, L.SLIDER_X, L.ROW_Y[rDeck], L.labelSize, UI.CREAM, "center", L.SLIDER_W)
+  local deckTextY = L.portrait and (L.ROW_Y[rDeck] + L.deckRowOff + L.yOff) or L.ROW_Y[rDeck]
+  UI.text(st.name, L.SLIDER_X, deckTextY, L.labelSize, UI.CREAM, "center", L.SLIDER_W)
   buttons.deckPrev:draw()
   buttons.deckNext:draw()
-  UI.ctext(st.blurb, 640, L.blurbY, L.blurbSize, { 0.95, 0.85, 0.65, 0.85 })
+  if L.blurbW then
+    UI.text(st.blurb, cx - L.blurbW / 2, L.blurbY, L.blurbSize, { 0.95, 0.85, 0.65, 0.85 }, "center", L.blurbW)
+  else
+    UI.ctext(st.blurb, cx, L.blurbY, L.blurbSize, { 0.95, 0.85, 0.65, 0.85 })
+  end
   -- a fan of sample cards in the chosen style: the back, an ace, a pip card and a king
   local sample = { false, C.id(2, 1), C.id(3, 5), C.id(1, 10) }
   for i, c in ipairs(sample) do
@@ -411,7 +473,7 @@ function Options.draw()
 
   buttons.close:draw()
   if UI.mobile then
-    UI.ctext("Tap outside to close", 640, L.hintY, L.hintSize, { 1, 1, 1, 0.45 })
+    UI.ctext("Tap outside to close", cx, L.hintY, L.hintSize, { 1, 1, 1, 0.45 })
   else
     UI.ctext("Up / Down choose   ·   Left / Right change   ·   Esc closes", 640, L.hintY, L.hintSize, { 1, 1, 1, 0.45 })
   end

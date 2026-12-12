@@ -273,7 +273,13 @@ end
 
 -- clicks go to the rules panel when it is open
 function Menu.mousepressed(x, y, b)
-  if showRules then closeButton:mousepressed(x, y, b) return end
+  if showRules then
+    if closeButton:mousepressed(x, y, b) then return end
+    if b == 1 and (x < ML.rx or x > ML.rx + ML.rw or y < ML.ry or y > ML.ry + ML.rh) then
+      showRules = false
+    end
+    return
+  end
   for _, btn in ipairs(buttons) do if btn:mousepressed(x, y, b) then return end end
   for _, btn in ipairs(modeButtons) do if btn:mousepressed(x, y, b) then return end end
 end

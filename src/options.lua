@@ -32,6 +32,7 @@ local ROWS = #ROW_KEY
 local L -- responsive panel metrics, rebuilt in build()
 local selected = 1
 local dragging -- "music" | "sfx"
+local dragTouchId
 local buttons
 
 local function makeLayout()
@@ -289,6 +290,7 @@ function Options.show()
   Options.open = true
   selected = 1
   dragging = nil
+  dragTouchId = nil
 end
 
 function Options.resize()
@@ -298,6 +300,7 @@ end
 function Options.close()
   Options.open = false
   dragging = nil
+  dragTouchId = nil
   Options.save()
 end
 
@@ -319,7 +322,7 @@ function Options.update(dt)
   if buttons.full then buttons.full.label = love.window.getFullscreen() and "On" or "Off" end
   if buttons.quips then buttons.quips.label = Portrait.quips and "On" or "Off" end
   buttons.tracker.label = Options.tracker and "On" or "Off"
-  if dragging then
+  if dragging and not dragTouchId then
     if love.mouse.isDown(1) then
       local mx = UI.mouse()
       setValue(dragging, sliderValueAt(mx))
@@ -440,8 +443,35 @@ function Options.mousereleased()
   if dragging then
     local which = dragging
     dragging = nil
+    dragTouchId = nil
     Options.save()
     if which == "sfx" then Sfx.play("play") end
+  end
+end
+
+function Options.touchpressed(id, x, y)
+  for row, which in ipairs({ "music", "sfx" }) do
+    if overSlider(row, x, y) then
+      selected = row
+      dragging = which
+      dragTouchId = id
+      setValue(which, sliderValueAt(x))
+      return
+    end
+  end
+  Options.mousepressed(x, y, 1)
+end
+
+function Options.touchmoved(id, x, y)
+  if dragging and dragTouchId == id then
+    setValue(dragging, sliderValueAt(x))
+  end
+end
+
+function Options.touchreleased(id)
+  if dragging and dragTouchId == id then
+    dragTouchId = nil
+    Options.mousereleased()
   end
 end
 

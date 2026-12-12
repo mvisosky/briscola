@@ -329,6 +329,15 @@ local function humanChoose()
     S.awaiting = false
     return AI4.medium(S.game, HUMAN)
   end
+  if S.bufferedCard and (love.timer.getTime() - (S.bufferedAt or 0)) <= 0.35 then
+    for idx, c in ipairs(S.game.hands[HUMAN]) do
+      if c == S.bufferedCard then
+        S.bufferedCard, S.bufferedAt = nil, nil
+        return idx
+      end
+    end
+  end
+  S.bufferedCard, S.bufferedAt = nil, nil
   S.awaiting = true
   S.choice = nil
   while not S.choice do coroutine.yield() end
@@ -561,6 +570,37 @@ local function chooseTalk(k)
   return false
 end
 
+local function buildButtons()
+  local cx = 640
+  local pf = UI.phoneFactor
+  local pbw = math.floor(260 + 60 * pf + 0.5)
+  local pbh = math.floor(60 + 10 * pf + 0.5)
+  local pbs = math.floor(26 + 4 * pf + 0.5)
+  S.pauseButtons = {
+    UI.button("Resume", cx - pbw / 2, math.floor(360 - 16 * pf + 0.5), pbw, pbh, function() S.paused = false end, { size = pbs }),
+    UI.button("Options", cx - pbw / 2, math.floor(440 - 4 * pf + 0.5), pbw, pbh, function() Options.show() end, { size = pbs, color = { 0.12, 0.22, 0.30 } }),
+    UI.button("Main menu", cx - pbw / 2, math.floor(520 + 8 * pf + 0.5), pbw, pbh, function() SwitchScene("menu") end, { size = pbs }),
+  }
+  S.menuButton = UI.button("Menu", S.L.hudL, UI.mobile and 730 or 744,
+    UI.mobile and math.floor(132 + 22 * pf + 0.5) or 100,
+    UI.mobile and math.floor(52 + 6 * pf + 0.5) or 40,
+    function() S.paused = true end, { size = UI.mobile and math.floor(20 + 5 * pf + 0.5) or 18 })
+  local prw = math.floor(230 + 50 * pf + 0.5)
+  local prh = math.floor(60 + 10 * pf + 0.5)
+  local prs = math.floor(24 + 5 * pf + 0.5)
+  local pry = math.floor(440 + 18 * pf + 0.5)
+  S.promptButtons = {
+    UI.button("End now", cx - prw - 20, pry, prw, prh, function() S.promptChoice = "end" end,
+      { size = prs, color = { 0.45, 0.07, 0.10 } }),
+    UI.button("Play it out", cx + 20, pry, prw, prh, function() S.promptChoice = "continue" end,
+      { size = prs, color = { 0.16, 0.38, 0.20 } }),
+  }
+  S.talkButton = UI.button("Talk to partner", S.L.talkBtnX, UI.mobile and 694 or 704,
+    UI.mobile and math.floor(204 + 32 * pf + 0.5) or 186,
+    UI.mobile and math.floor(52 + 6 * pf + 0.5) or 44, function() S.talkOpen = not S.talkOpen end,
+    { size = UI.mobile and math.floor(20 + 4 * pf + 0.5) or 19, color = { 0.12, 0.22, 0.30 } })
+end
+
 -- match: a Match table to continue (see src/match.lua), or nil for a single game
 function Play.enter(level, n, match)
   Music.newSong() -- a different tune for every match
@@ -593,42 +633,14 @@ function Play.enter(level, n, match)
   S.game = Game.new(os.time() + love.math.random(1, 1e6), nextDealer[n], n)
   nextDealer[n] = nextDealer[n] % n + 1
   S.flow = coroutine.create(flow)
-  local cx = 640
-  local pf = UI.phoneFactor
-  local pbw = math.floor(260 + 60 * pf + 0.5)
-  local pbh = math.floor(60 + 10 * pf + 0.5)
-  local pbs = math.floor(26 + 4 * pf + 0.5)
-  S.pauseButtons = {
-    UI.button("Resume", cx - pbw / 2, math.floor(360 - 16 * pf + 0.5), pbw, pbh, function() S.paused = false end, { size = pbs }),
-    UI.button("Options", cx - pbw / 2, math.floor(440 - 4 * pf + 0.5), pbw, pbh, function() Options.show() end, { size = pbs, color = { 0.12, 0.22, 0.30 } }),
-    UI.button("Main menu", cx - pbw / 2, math.floor(520 + 8 * pf + 0.5), pbw, pbh, function() SwitchScene("menu") end, { size = pbs }),
-  }
-  S.menuButton = UI.button("Menu", S.L.hudL, UI.mobile and 730 or 744,
-    UI.mobile and math.floor(132 + 22 * pf + 0.5) or 100,
-    UI.mobile and math.floor(52 + 6 * pf + 0.5) or 40,
-    function() S.paused = true end, { size = UI.mobile and math.floor(20 + 5 * pf + 0.5) or 18 })
-  local prw = math.floor(230 + 50 * pf + 0.5)
-  local prh = math.floor(60 + 10 * pf + 0.5)
-  local prs = math.floor(24 + 5 * pf + 0.5)
-  local pry = math.floor(440 + 18 * pf + 0.5)
-  S.promptButtons = {
-    UI.button("End now", cx - prw - 20, pry, prw, prh, function() S.promptChoice = "end" end,
-      { size = prs, color = { 0.45, 0.07, 0.10 } }),
-    UI.button("Play it out", cx + 20, pry, prw, prh, function() S.promptChoice = "continue" end,
-      { size = prs, color = { 0.16, 0.38, 0.20 } }),
-  }
-  S.talkButton = UI.button("Talk to partner", S.L.talkBtnX, UI.mobile and 694 or 704,
-    UI.mobile and math.floor(204 + 32 * pf + 0.5) or 186,
-    UI.mobile and math.floor(52 + 6 * pf + 0.5) or 44, function() S.talkOpen = not S.talkOpen end,
-    { size = UI.mobile and math.floor(20 + 4 * pf + 0.5) or 19, color = { 0.12, 0.22, 0.30 } })
+  buildButtons()
 end
 
 -- reflow table positions if the screen dimensions or orientation change mid-game
 function Play.resize()
   if not S then return end
   S.L = makeLayout(S.n, S.match ~= nil)
-  S.menuButton.x = S.L.hudL
-  S.talkButton.x = S.L.talkBtnX
+  buildButtons()
   for p = 1, S.n do layoutHand(p, 0.01) end
   local tsp = S.sprites[S.game.trumpCard]
   if tsp and S.trumpShown and #S.game.deck > 0 then
@@ -673,14 +685,14 @@ local function drawPrompt()
 end
 
 -- which of the human's cards is under (mx, my) (or the current pointer), if they may play now
-local function hoveredHandIndex(mx, my)
-  if not S.awaiting or S.paused or S.talkOpen then return nil end
+local function hoveredHandIndex(mx, my, ignoreAwaiting)
+  if (not ignoreAwaiting and not S.awaiting) or S.paused or S.talkOpen or S.prompt then return nil end
   if not mx then mx, my = UI.mouse() end
   local hand = S.game.hands[HUMAN]
   local hw, hh = S.L.handW, S.L.handH
-  local padX = UI.mobile and 10 or 0
+  local padX = UI.mobile and 14 or 0
   local padTop = UI.mobile and 36 or 30
-  local padBot = UI.mobile and 16 or 0
+  local padBot = UI.mobile and 30 or 0
   -- test from rightmost (drawn on top) to leftmost
   for i = #hand, 1, -1 do
     local sp = S.sprites[hand[i]]
@@ -723,14 +735,19 @@ function Play.update(dt)
     for _, b in ipairs(S.promptButtons) do b:update(dt) end
   end
   -- holding Space (or holding the table on mobile during animations) fast-forwards waits
+  if S.awaiting or S.paused or S.prompt or S.talkOpen then S.fastTouchId = nil end
   local touchFast = UI.mobile and not S.awaiting and not S.prompt and not S.talkOpen
-    and love.mouse.isDown(1) and not S.menuButton:contains(UI.mouse())
+    and (S.fastTouchId ~= nil or (not love.touch and love.mouse.isDown(1) and not S.menuButton:contains(UI.mouse())))
   local speed = ((love.keyboard.isDown("space") and not S.talkOpen) or touchFast) and 4 or 1
   if AUTOPLAY then speed = AUTOPLAY end
   local sdt = dt * speed
   Tween.update(sdt)
 
-  S.hoverIndex = (not UI.mobile or love.mouse.isDown(1)) and hoveredHandIndex() or nil
+  if UI.mobile and S.hoverTouchId then
+    S.hoverIndex = hoveredHandIndex(S.hoverTouchX, S.hoverTouchY)
+  else
+    S.hoverIndex = (not UI.mobile or love.mouse.isDown(1)) and hoveredHandIndex() or nil
+  end
   for i, c in ipairs(S.game.hands[HUMAN]) do
     local sp = S.sprites[c]
     if sp then
@@ -1037,6 +1054,14 @@ local function drawTalkMenu()
   end
 end
 
+local function pausePanelRect()
+  local pf = UI.phoneFactor
+  local pw = math.floor(360 + 80 * pf + 0.5)
+  local ph = math.floor(350 + 50 * pf + 0.5)
+  local py = math.floor(260 - 20 * pf + 0.5)
+  return 640 - pw / 2, py, pw, ph
+end
+
 -- draw the table back to front: cards, status, bubbles, messages, then overlays
 function Play.draw()
   -- the face-up briscola lies beneath the draw pile while the pile lasts
@@ -1105,10 +1130,8 @@ function Play.draw()
   if S.paused then
     lg.setColor(0, 0, 0, 0.6)
     lg.rectangle("fill", UI.left, UI.top, UI.right - UI.left, UI.bottom - UI.top)
-    local pw = math.floor(360 + 80 * pf + 0.5)
-    local ph = math.floor(350 + 50 * pf + 0.5)
-    local py = math.floor(260 - 20 * pf + 0.5)
-    UI.panel(640 - pw / 2, py, pw, ph, 0.92)
+    local px, py, pw, ph = pausePanelRect()
+    UI.panel(px, py, pw, ph, 0.92)
     UI.ctext("Paused", 640, py + 24, math.floor(40 + 10 * pf + 0.5), UI.GOLD, true)
     for _, b in ipairs(S.pauseButtons) do b:draw() end
   end
@@ -1122,6 +1145,10 @@ function Play.devOpenTalk() if canTalk() then S.talkOpen = true end end
 function Play.mousepressed(x, y, b)
   if S.paused then
     for _, btn in ipairs(S.pauseButtons) do if btn:mousepressed(x, y, b) then return end end
+    if b == 1 then
+      local px, py, pw, ph = pausePanelRect()
+      if x < px or x > px + pw or y < py or y > py + ph then S.paused = false end
+    end
     return
   end
   if S.menuButton:mousepressed(x, y, b) then return end
@@ -1147,6 +1174,38 @@ function Play.mousepressed(x, y, b)
   if b == 1 and S.awaiting then
     local i = hoveredHandIndex(x, y)
     if i then S.choice = i end
+  elseif b == 1 and S.trumpShown and not S.thinking and not S.paused and not S.prompt and not S.talkOpen then
+    local i = hoveredHandIndex(x, y, true)
+    if i then
+      S.bufferedCard = S.game.hands[HUMAN][i]
+      S.bufferedAt = love.timer.getTime()
+    end
+  end
+end
+
+function Play.touchpressed(id, x, y)
+  S.hoverTouchId, S.hoverTouchX, S.hoverTouchY = id, x, y
+  if not S.paused and not S.prompt and not S.talkOpen and not S.awaiting then
+    local px, py, pw, ph = infoPanelRect()
+    local onInfo = UI.mobile and x >= px and x <= px + pw and y >= py and y <= py + ph
+    local onCard = S.trumpShown and not S.thinking and hoveredHandIndex(x, y, true) ~= nil
+    if not S.menuButton:contains(x, y) and not onInfo and not onCard then
+      S.fastTouchId = id
+    end
+  end
+  Play.mousepressed(x, y, 1)
+end
+
+function Play.touchmoved(id, x, y)
+  if S.hoverTouchId == id then
+    S.hoverTouchX, S.hoverTouchY = x, y
+  end
+end
+
+function Play.touchreleased(id)
+  if S.fastTouchId == id then S.fastTouchId = nil end
+  if S.hoverTouchId == id then
+    S.hoverTouchId, S.hoverTouchX, S.hoverTouchY = nil, nil, nil
   end
 end
 

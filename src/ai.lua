@@ -183,6 +183,8 @@ function AI.hard(g, p, yieldFn)
   end
   local totals = {}
   for i = 1, #hand do totals[i] = 0 end
+  local getTime = love.timer.getTime
+  local slice = getTime()
   -- every move is tested against the same world, so the comparison is fair
   for s = 1, AI.HARD_SAMPLES do
     local world = AI.determinize(g, p)
@@ -192,7 +194,10 @@ function AI.hard(g, p, yieldFn)
       if #w.table == 2 then w:resolve(); w:drawPhase() end
       totals[i] = totals[i] + rollout(w, p)
     end
-    if yieldFn and s % 10 == 0 then yieldFn() end
+    if yieldFn and getTime() - slice > 0.008 then
+      yieldFn()
+      slice = getTime()
+    end
   end
   local best, bi = -math.huge, 1
   for i = 1, #hand do
@@ -428,7 +433,7 @@ function AI.insane(g, p, yieldFn, opts)
     end
     samples = samples + 1
     local now = getTime()
-    if yieldFn and now - slice > 0.010 then -- keep frames smooth: ~10 ms of work per frame
+    if yieldFn and now - slice > 0.008 then -- keep frames smooth: ~8 ms of work per frame
       spent = spent + (now - slice)
       yieldFn()
       slice = getTime()

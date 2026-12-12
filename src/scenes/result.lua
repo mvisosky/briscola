@@ -29,6 +29,19 @@ local function countingCards(list)
   return r
 end
 
+local function buildButtons()
+  local mw = match and Match.winner(match)
+  local pf = UI.phoneFactor
+  local bw = math.floor(230 + 50 * pf + 0.5)
+  local bh = math.floor(56 + 12 * pf + 0.5)
+  local by = math.floor(708 - 10 * pf + 0.5)
+  local bsz = math.floor(24 + 6 * pf + 0.5)
+  buttons = {
+    UI.button((match and not mw) and "Next game" or (match and "New match" or "Play again"), 640 - bw - 20, by, bw, bh, again, { size = bsz, color = { 0.16, 0.38, 0.20 } }),
+    UI.button("Main menu", 640 + 20, by, bw, bh, function() SwitchScene("menu") end, { size = bsz }),
+  }
+end
+
 -- ctx: { n = 2|4, seats = { [p] = { portrait = , name = } }, match = Match or nil } from the play scene
 function Result.enter(g, lvl, ctx)
   game, level, t = g, lvl, 0
@@ -40,21 +53,16 @@ function Result.enter(g, lvl, ctx)
   partner = (n == 4 and seats[3]) and seats[3].portrait or nil
   Result.others = (n == 4 and seats[4]) and seats[4].portrait or nil
   local r = g:result()
-  local mw = match and Match.winner(match)
   if r == 2 then opp:event("gameWon") elseif r == 1 then opp:event("gameLost") else opp:setBase("neutral") end
   if partner then
     if r == 1 then partner:event("gameWon") elseif r == 2 then partner:event("gameLost") else partner:setBase("neutral") end
   end
   counting = { countingCards(g.captured[1]), countingCards(g.captured[2]) }
-  local pf = UI.phoneFactor
-  local bw = math.floor(230 + 50 * pf + 0.5)
-  local bh = math.floor(56 + 12 * pf + 0.5)
-  local by = math.floor(708 - 10 * pf + 0.5)
-  local bsz = math.floor(24 + 6 * pf + 0.5)
-  buttons = {
-    UI.button((match and not mw) and "Next game" or (match and "New match" or "Play again"), 640 - bw - 20, by, bw, bh, again, { size = bsz, color = { 0.16, 0.38, 0.20 } }),
-    UI.button("Main menu", 640 + 20, by, bw, bh, function() SwitchScene("menu") end, { size = bsz }),
-  }
+  buildButtons()
+end
+
+function Result.resize()
+  if game then buildButtons() end
 end
 
 -- animate portraits and buttons (in autoplay: screenshot, then quit)

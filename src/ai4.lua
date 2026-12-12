@@ -418,7 +418,7 @@ function AI4.sample(g, p, yieldFn, opts)
     end
     samples = samples + 1
     local now = getTime()
-    if yieldFn and now - slice > 0.010 then -- keep frames smooth
+    if yieldFn and now - slice > 0.008 then -- keep frames smooth
       spent = spent + (now - slice)
       yieldFn()
       slice = getTime()

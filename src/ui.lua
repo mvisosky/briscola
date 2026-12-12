@@ -11,8 +11,13 @@ UI.mobile = (love.system and (love.system.getOS() == "Android" or love.system.ge
 
 local fontCache = {}
 
+local function fontScale()
+  return UI.scale * (lg.getDPIScale and lg.getDPIScale() or 1)
+end
+
 -- Fit the 1280x800 virtual screen inside the window (or safe area on mobile), centred, keeping its shape.
 function UI.resize(w, h)
+  local prevScale = fontScale()
   local sx, sy, sw, sh = 0, 0, w, h
   if UI.mobile and love.window and love.window.getSafeArea then
     local ax, ay, aw, ah = love.window.getSafeArea()
@@ -30,13 +35,15 @@ function UI.resize(w, h)
     UI.bottom = (sy + sh - UI.oy) / UI.scale
     UI.extraX = math.min(180, math.max(0, -UI.left))
     local shortDp = math.min(sw, sh)
-    UI.phoneFactor = math.max(0, math.min(1, (600 - shortDp) / 180))
+    UI.phoneFactor = math.max(0, math.min(1, (600 - shortDp) / 150))
   else
     UI.left, UI.top, UI.right, UI.bottom = 0, 0, UI.VW, UI.VH
     UI.extraX = 0
     UI.phoneFactor = 0
   end
-  fontCache = {}
+  if math.abs(fontScale() - prevScale) > 1e-4 or next(fontCache) == nil then
+    fontCache = {}
+  end
 end
 
 -- window pixels -> virtual coordinates
@@ -47,10 +54,6 @@ end
 -- mouse position in virtual coordinates
 function UI.mouse()
   return UI.toVirtual(love.mouse.getPosition())
-end
-
-local function fontScale()
-  return UI.scale * (lg.getDPIScale and lg.getDPIScale() or 1)
 end
 
 -- a font rasterised at the real on-screen physical pixel size
@@ -124,13 +127,25 @@ end
 
 -- is the point inside the button?
 function Button:contains(mx, my)
-  return mx >= self.x and mx <= self.x + self.w and my >= self.y and my <= self.y + self.h
+  local pad = UI.mobile and 8 or 0
+  return mx >= self.x - pad and mx <= self.x + self.w + pad and my >= self.y - pad and my <= self.y + self.h + pad
 end
 
 -- ease the hover amount (0..1) towards whether the pointer is over the button
 function Button:update(dt)
   local target = 0
-  if not UI.mobile or love.mouse.isDown(1) then
+  if UI.mobile and love.touch then
+    local touches = love.touch.getTouches()
+    if #touches > 0 then
+      for _, id in ipairs(touches) do
+        local tx, ty = UI.toVirtual(love.touch.getPosition(id))
+        if self:contains(tx, ty) then target = 1 break end
+      end
+    elseif love.mouse.isDown(1) then
+      local mx, my = UI.mouse()
+      if self:contains(mx, my) then target = 1 end
+    end
+  elseif not UI.mobile or love.mouse.isDown(1) then
     local mx, my = UI.mouse()
     if self:contains(mx, my) then target = 1 end
   end

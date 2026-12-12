@@ -82,8 +82,8 @@ local function makeLayout()
   local availW = 1280 + 2 * ex - 36
   local gap = 16
   local bw = math.min(392, math.floor((availW - gap * 3) / 4))
-  local bh = math.floor(114 + 10 * pf + 0.5)
-  local rowW = math.floor(840 + ex * 1.4)
+  local bh = math.floor(114 + 20 * pf + 0.5)
+  local rowW = math.floor(840 + ex * 1.4 + 40 * pf)
   local rowGap = 18
   local innerW = rowW - rowGap * 2
   local mw1 = math.floor(innerW * 0.30)
@@ -92,31 +92,31 @@ local function makeLayout()
   local aw = math.floor(innerW / 3)
   local rw = math.min(1380, math.floor(1080 + ex * 1.6))
   local rx = math.floor(640 - rw / 2)
-  local ry, rh = 22, 756
-  local closeW = math.floor(220 + 30 * pf)
-  local closeH = math.floor(58 + 8 * pf + 0.5)
+  local ry, rh = 20, 760
+  local closeW = math.floor(220 + 50 * pf)
+  local closeH = math.floor(58 + 10 * pf + 0.5)
   return {
-    titleY = 6, titleSize = math.floor(104 + 6 * pf + 0.5),
-    subY = 114, subSize = math.floor(25 + 3 * pf + 0.5),
-    aceY = 294, aceW = math.floor(136 + 10 * pf + 0.5),
-    aceSpacing = math.floor(102 + 14 * pf + 0.5), aceArc = 10,
-    bw = bw, bh = bh, gap = gap, diffY = 450,
-    diffSize = math.floor(30 + 5 * pf + 0.5),
-    diffSub = math.floor(18 + 4 * pf + 0.5),
-    diffNote = math.floor(14 + 4 * pf + 0.5),
-    iconW = math.floor(76 + 12 * pf + 0.5),
-    statsGap = 8, statsSize = math.floor(17 + 4 * pf + 0.5),
+    titleY = 4, titleSize = math.floor(104 + 6 * pf + 0.5),
+    subY = math.floor(114 - 8 * pf + 0.5), subSize = math.floor(25 + 4 * pf + 0.5),
+    aceY = math.floor(294 - 16 * pf + 0.5), aceW = math.floor(136 + 20 * pf + 0.5),
+    aceSpacing = math.floor(102 + 20 * pf + 0.5), aceArc = 10,
+    bw = bw, bh = bh, gap = gap, diffY = math.floor(450 - 10 * pf + 0.5),
+    diffSize = math.floor(30 + 8 * pf + 0.5),
+    diffSub = math.floor(18 + 6 * pf + 0.5),
+    diffNote = math.floor(14 + 5 * pf + 0.5),
+    iconW = math.floor(76 + 14 * pf + 0.5),
+    statsGap = 6, statsSize = math.floor(17 + 6 * pf + 0.5),
     rowX0 = math.floor(640 - rowW / 2), rowGap = rowGap,
     mw1 = mw1, mw2 = mw2, mw3 = mw3, aw = aw,
-    modeY = 612, modeH = math.floor(58 + 8 * pf + 0.5), modeSize = math.floor(24 + 4 * pf + 0.5),
-    actY = 692, actH = math.floor(60 + 8 * pf + 0.5), actSize = math.floor(25 + 5 * pf + 0.5),
-    hintY = 769, hintSize = math.floor(17 + 3 * pf + 0.5),
+    modeY = math.floor(612 + 4 * pf + 0.5), modeH = math.floor(58 + 8 * pf + 0.5), modeSize = math.floor(24 + 6 * pf + 0.5),
+    actY = math.floor(692 + 2 * pf + 0.5), actH = math.floor(60 + 6 * pf + 0.5), actSize = math.floor(25 + 6 * pf + 0.5),
+    hintY = 770, hintSize = math.floor(17 + 4 * pf + 0.5),
     rx = rx, ry = ry, rw = rw, rh = rh,
-    rTitleY = ry + 18, rTitleSize = math.floor(44 + 4 * pf + 0.5),
-    rBodyY = ry + 84, rBodySize = math.floor(22 + 3 * pf + 0.5),
+    rTitleY = ry + 18, rTitleSize = math.floor(44 + 8 * pf + 0.5),
+    rBodyY = ry + 84, rBodySize = math.floor(22 + 5 * pf + 0.5),
     rBulletX = rx + 46, rTextX = rx + 66, rTextW = rw - 110, rLineGap = 14,
     closeW = closeW, closeH = closeH, closeY = ry + rh - closeH - 20,
-    closeSize = math.floor(26 + 4 * pf + 0.5),
+    closeSize = math.floor(26 + 5 * pf + 0.5),
   }
 end
 
@@ -273,7 +273,13 @@ end
 
 -- clicks go to the rules panel when it is open
 function Menu.mousepressed(x, y, b)
-  if showRules then closeButton:mousepressed(x, y, b) return end
+  if showRules then
+    if closeButton:mousepressed(x, y, b) then return end
+    if b == 1 and (x < ML.rx or x > ML.rx + ML.rw or y < ML.ry or y > ML.ry + ML.rh) then
+      showRules = false
+    end
+    return
+  end
   for _, btn in ipairs(buttons) do if btn:mousepressed(x, y, b) then return end end
   for _, btn in ipairs(modeButtons) do if btn:mousepressed(x, y, b) then return end end
 end

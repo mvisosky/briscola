@@ -96,28 +96,28 @@ local function makeLayout(n, hasMatch)
   -- Responsive mobile layout (phones & tablets)
   local pf = UI.phoneFactor
   local ex = UI.extraX
-  local hudScale = 1.14 + 0.10 * pf
-  local handW = math.floor(122 + 22 * pf + 0.5)
+  local hudScale = 1.14 + 0.20 * pf
+  local handW = math.floor(122 + (n == 2 and 46 or 42) * pf + 0.5)
   local handH = handW * RATIO
-  local handStep = math.floor(handW * 1.17 + 0.5)
-  local handY = 770 - handH / 2
-  local deckW = math.floor(122 + 10 * pf + 0.5)
+  local handStep = math.floor(handW * 1.14 + 0.5)
+  local handY = 776 - handH / 2
+  local deckW = math.floor(122 + (hasMatch and 10 or 18) * pf + 0.5)
   local deckH = deckW * RATIO
-  local pileW = math.floor(104 - 8 * pf + 0.5)
+  local pileW = math.floor(104 - 4 * pf + 0.5)
   local pileH = pileW * RATIO
   local hudL = math.floor(18 - ex + 0.5)
   local pileX = math.floor(1120 + ex + 0.5)
   local trumpDX = math.floor(deckW * 0.56 + 0.5)
 
-  local deckY = hasMatch and 304 or 284
+  local deckY = hasMatch and math.floor(304 + 12 * pf + 0.5) or math.floor(284 - 10 * pf + 0.5)
 
   if n == 2 then
-    local oppW = math.floor(104 - 20 * pf + 0.5)
+    local oppW = math.floor(104 - 16 * pf + 0.5)
     local oppH = oppW * RATIO
-    local oppY = 18 + oppH / 2
+    local oppY = 14 + oppH / 2
     local oppStep = math.floor(oppW * 1.22 + 0.5)
-    local trickW = math.floor(114 + 10 * pf + 0.5)
-    local trickY = math.floor(372 - 34 * pf + 0.5)
+    local trickW = math.floor(114 + 34 * pf + 0.5)
+    local trickY = math.floor(372 - 72 * pf + 0.5)
     local trickDX = math.floor(trickW * 0.62 + 0.5)
     local trick2 = {
       { x = 640 - trickDX, y = trickY + 4, r = -0.06 },
@@ -127,12 +127,12 @@ local function makeLayout(n, hasMatch)
       n = 2,
       handW = handW, handH = handH, deckW = deckW, deckH = deckH, pileW = pileW, pileH = pileH,
       hudL = hudL, hudScale = hudScale, trumpDX = trumpDX, talkBtnX = 862, talkMenuX = 850,
-      deck = { x = math.floor(hudL + 148 + 20 * pf + 0.5), y = deckY },
+      deck = { x = math.floor(hudL + 148 + 24 * pf + 0.5), y = deckY },
       piles = { { x = pileX, y = 610 }, { x = pileX, y = 190 } },
-      statusY = math.floor(498 - 28 * pf + 0.5),
-      toastY = math.floor(290 - 40 * pf + 0.5),
+      statusY = math.floor(498 - 64 * pf + 0.5),
+      toastY = math.floor(290 - 50 * pf + 0.5),
       trickW = trickW,
-      seats = { [2] = { px = math.floor(958 + ex * 0.45 + 0.5), py = 100, pw = 114 } },
+      seats = { [2] = { px = math.floor(958 + ex * 0.45 + 0.5), py = 100, pw = math.floor(114 + 10 * pf + 0.5) } },
       handPos = function(p, i, count)
         local k = i - (count + 1) / 2
         if p == HUMAN then return 640 + k * handStep, handY, k * 0.035, handW end
@@ -145,43 +145,50 @@ local function makeLayout(n, hasMatch)
       end,
     }
   else
-    local sideW = math.floor(78 - 6 * pf + 0.5)
-    local sideShift = math.floor(ex * 0.45 + 0.5)
-    local trickW = math.floor(102 + 4 * pf + 0.5)
-    local trickCY = math.floor(392 - 28 * pf + 0.5)
-    local trickDY = math.floor(66 - 6 * pf + 0.5)
-    local trickDX = math.floor(104 + 4 * pf + 0.5)
+    local sideW = math.floor(78 + 4 * pf + 0.5)
+    local trickW = math.floor(102 + 16 * pf + 0.5)
+    local trickCY = math.floor(392 - 42 * pf + 0.5)
+    local trickDY = math.floor(66 - 22 * pf + 0.5)
+    local trickDX = math.floor(104 + 16 * pf + 0.5)
     local trick4 = {
       { x = 640, y = trickCY + trickDY, r = -0.04 },
       { x = 640 + trickDX, y = trickCY, r = 0.10 },
       { x = 640, y = trickCY - trickDY, r = 0.05 },
       { x = 640 - trickDX, y = trickCY, r = -0.09 },
     }
-    local s2x, s4x = 924 + sideShift, 380 - sideShift
-    local s3Shift = math.floor(sideShift * 0.4 + 0.5)
+    local s2x = math.floor(924 + ex * 0.85 + 0.5)
+    local s4x = math.floor(380 - ex * 0.15 + 0.5)
+    local s3x = math.floor(816 + ex * 0.62 + 0.5)
+    local s3y = math.floor(74 - 8 * pf + 0.5)
+    local sidePy = math.floor(226 - 16 * pf + 0.5)
+    local sideHandY = math.floor(438 - 14 * pf + 0.5)
+    local sideStep = math.floor(40 - 6 * pf + 0.5)
+    local sideBy = math.floor(536 - 16 * pf + 0.5)
+    local sideTy = math.floor(522 - 16 * pf + 0.5)
     local talkBtnX = math.max(854, 640 + math.floor(handStep * 1.5) + 22)
-    local talkMenuX = math.min(math.floor(UI.right - 410 - 18), math.max(850, talkBtnX - 100))
+    local talkW = math.floor(410 + 70 * pf + 0.5)
+    local talkMenuX = math.min(math.floor(UI.right - talkW - 18), math.max(850, talkBtnX - 100))
     return {
       n = 4,
       handW = handW, handH = handH, deckW = deckW, deckH = deckH, pileW = pileW, pileH = pileH,
       hudL = hudL, hudScale = hudScale, trumpDX = trumpDX, talkBtnX = talkBtnX, talkMenuX = talkMenuX,
       deck = { x = math.floor(100 - ex * 0.80 + 0.5), y = deckY },
       piles = { { x = pileX, y = 610 }, { x = pileX, y = 190 } },
-      statusY = math.floor(210 - 12 * pf + 0.5),
-      toastY = math.floor(284 - 16 * pf + 0.5),
+      statusY = math.floor(210 - 52 * pf + 0.5),
+      toastY = math.floor(284 - 26 * pf + 0.5),
       trickW = trickW,
       seats = {
-        [2] = { px = s2x, py = 226, pw = 96, bx = s2x + 110, by = 536, tx = s2x, ty = 522, right = true },
-        [3] = { px = 816 + s3Shift, py = 74, pw = 90, bx = 876 + s3Shift, by = 48, tx = 862 + s3Shift, ty = 64 },
-        [4] = { px = s4x, py = 226, pw = 96, bx = s4x - 110, by = 536, tx = s4x, ty = 522 },
+        [2] = { px = s2x, py = sidePy, pw = math.floor(96 + 8 * pf + 0.5), bx = s2x + 110, by = sideBy, tx = s2x, ty = sideTy, right = true },
+        [3] = { px = s3x, py = s3y, pw = math.floor(90 + 8 * pf + 0.5), bx = s3x + 60, by = s3y - 26, tx = s3x + 46, ty = s3y - 10 },
+        [4] = { px = s4x, py = sidePy, pw = math.floor(96 + 8 * pf + 0.5), bx = s4x - 110, by = sideBy, tx = s4x, ty = sideTy },
       },
       humanBubble = { bx = talkBtnX - 12, by = 590, tx = talkBtnX - 22, ty = 606 },
       handPos = function(p, i, count)
         local k = i - (count + 1) / 2
         if p == HUMAN then return 640 + k * handStep, handY, k * 0.035, handW end
         if p == 3 then return 640 - k * 40, 76, math.pi - k * 0.06, sideW end
-        if p == 2 then return s2x, 438 + k * 40, -math.pi / 2 + k * 0.05, sideW end
-        return s4x, 438 - k * 40, math.pi / 2 + k * 0.05, sideW
+        if p == 2 then return s2x, sideHandY + k * sideStep, -math.pi / 2 + k * 0.05, sideW end
+        return s4x, sideHandY - k * sideStep, math.pi / 2 + k * 0.05, sideW
       end,
       trickPos = function(p) local t = trick4[p] return t.x, t.y, t.r end,
       bubble = function(seat, pt) pt:drawBubble(seat.bx, seat.by, seat.tx, seat.ty, seat.right) end,
@@ -322,6 +329,15 @@ local function humanChoose()
     S.awaiting = false
     return AI4.medium(S.game, HUMAN)
   end
+  if S.bufferedCard and (love.timer.getTime() - (S.bufferedAt or 0)) <= 0.35 then
+    for idx, c in ipairs(S.game.hands[HUMAN]) do
+      if c == S.bufferedCard then
+        S.bufferedCard, S.bufferedAt = nil, nil
+        return idx
+      end
+    end
+  end
+  S.bufferedCard, S.bufferedAt = nil, nil
   S.awaiting = true
   S.choice = nil
   while not S.choice do coroutine.yield() end
@@ -532,12 +548,13 @@ local function canTalk()
 end
 
 -- talk menu geometry
-local TALK_W, TALK_ROW = 410, UI.mobile and 50 or 42
+local function talkW() return math.floor(410 + 70 * UI.phoneFactor + 0.5) end
+local function talkRowH() return math.floor((UI.mobile and 50 or 42) + 10 * UI.phoneFactor + 0.5) end
 local function talkX() return S and S.L.talkMenuX or 850 end
 -- top edge and height of the talk menu
 local function talkRows()
   local n = #Talk.KINDS
-  local h = 44 + n * TALK_ROW + 8
+  local h = 44 + n * talkRowH() + 8
   local y0 = 690 - h
   return y0, h
 end
@@ -551,6 +568,37 @@ local function chooseTalk(k)
     return true
   end
   return false
+end
+
+local function buildButtons()
+  local cx = 640
+  local pf = UI.phoneFactor
+  local pbw = math.floor(260 + 60 * pf + 0.5)
+  local pbh = math.floor(60 + 10 * pf + 0.5)
+  local pbs = math.floor(26 + 4 * pf + 0.5)
+  S.pauseButtons = {
+    UI.button("Resume", cx - pbw / 2, math.floor(360 - 16 * pf + 0.5), pbw, pbh, function() S.paused = false end, { size = pbs }),
+    UI.button("Options", cx - pbw / 2, math.floor(440 - 4 * pf + 0.5), pbw, pbh, function() Options.show() end, { size = pbs, color = { 0.12, 0.22, 0.30 } }),
+    UI.button("Main menu", cx - pbw / 2, math.floor(520 + 8 * pf + 0.5), pbw, pbh, function() SwitchScene("menu") end, { size = pbs }),
+  }
+  S.menuButton = UI.button("Menu", S.L.hudL, UI.mobile and 730 or 744,
+    UI.mobile and math.floor(132 + 22 * pf + 0.5) or 100,
+    UI.mobile and math.floor(52 + 6 * pf + 0.5) or 40,
+    function() S.paused = true end, { size = UI.mobile and math.floor(20 + 5 * pf + 0.5) or 18 })
+  local prw = math.floor(230 + 50 * pf + 0.5)
+  local prh = math.floor(60 + 10 * pf + 0.5)
+  local prs = math.floor(24 + 5 * pf + 0.5)
+  local pry = math.floor(440 + 18 * pf + 0.5)
+  S.promptButtons = {
+    UI.button("End now", cx - prw - 20, pry, prw, prh, function() S.promptChoice = "end" end,
+      { size = prs, color = { 0.45, 0.07, 0.10 } }),
+    UI.button("Play it out", cx + 20, pry, prw, prh, function() S.promptChoice = "continue" end,
+      { size = prs, color = { 0.16, 0.38, 0.20 } }),
+  }
+  S.talkButton = UI.button("Talk to partner", S.L.talkBtnX, UI.mobile and 694 or 704,
+    UI.mobile and math.floor(204 + 32 * pf + 0.5) or 186,
+    UI.mobile and math.floor(52 + 6 * pf + 0.5) or 44, function() S.talkOpen = not S.talkOpen end,
+    { size = UI.mobile and math.floor(20 + 4 * pf + 0.5) or 19, color = { 0.12, 0.22, 0.30 } })
 end
 
 -- match: a Match table to continue (see src/match.lua), or nil for a single game
@@ -585,31 +633,14 @@ function Play.enter(level, n, match)
   S.game = Game.new(os.time() + love.math.random(1, 1e6), nextDealer[n], n)
   nextDealer[n] = nextDealer[n] % n + 1
   S.flow = coroutine.create(flow)
-  local cx = 640
-  S.pauseButtons = {
-    UI.button("Resume", cx - 130, 360, 260, 60, function() S.paused = false end),
-    UI.button("Options", cx - 130, 440, 260, 60, function() Options.show() end, { color = { 0.12, 0.22, 0.30 } }),
-    UI.button("Main menu", cx - 130, 520, 260, 60, function() SwitchScene("menu") end),
-  }
-  S.menuButton = UI.button("Menu", S.L.hudL, UI.mobile and 734 or 744, UI.mobile and 132 or 100, UI.mobile and 52 or 40,
-    function() S.paused = true end, { size = UI.mobile and 20 or 18 })
-  S.promptButtons = {
-    UI.button("End now", cx - 250, 440, 230, 60, function() S.promptChoice = "end" end,
-      { size = 24, color = { 0.45, 0.07, 0.10 } }),
-    UI.button("Play it out", cx + 20, 440, 230, 60, function() S.promptChoice = "continue" end,
-      { size = 24, color = { 0.16, 0.38, 0.20 } }),
-  }
-  S.talkButton = UI.button("Talk to partner", S.L.talkBtnX, UI.mobile and 698 or 704,
-    UI.mobile and 204 or 186, UI.mobile and 52 or 44, function() S.talkOpen = not S.talkOpen end,
-    { size = UI.mobile and 20 or 19, color = { 0.12, 0.22, 0.30 } })
+  buildButtons()
 end
 
 -- reflow table positions if the screen dimensions or orientation change mid-game
 function Play.resize()
   if not S then return end
   S.L = makeLayout(S.n, S.match ~= nil)
-  S.menuButton.x = S.L.hudL
-  S.talkButton.x = S.L.talkBtnX
+  buildButtons()
   for p = 1, S.n do layoutHand(p, 0.01) end
   local tsp = S.sprites[S.game.trumpCard]
   if tsp and S.trumpShown and #S.game.deck > 0 then
@@ -627,9 +658,13 @@ end
 local function drawPrompt()
   local p = S.prompt
   local a = math.min(1, p.t * 4)
+  local pf = UI.phoneFactor
+  local pw = math.floor(640 + 140 * pf + 0.5)
+  local ph = math.floor(280 + 50 * pf + 0.5)
+  local py = math.floor(250 - 14 * pf + 0.5)
   lg.setColor(0, 0, 0, 0.55 * a)
   lg.rectangle("fill", UI.left, UI.top, UI.right - UI.left, UI.bottom - UI.top)
-  UI.panel(640 - 320, 250, 640, 280, 0.94)
+  UI.panel(640 - pw / 2, py, pw, ph, 0.94)
   local title, score
   if S.n == 2 then
     if p.winner == 1 then title = "You've reached 61 — the game is yours!"
@@ -640,9 +675,9 @@ local function drawPrompt()
     else title = Portrait.SHORT[S.seats[2].portrait.level] .. " & " .. Portrait.SHORT[S.seats[4].portrait.level] .. " reach 61 and win" end
     score = string.format("Your team  %d   —   %d  Opponents", S.game.scores[1], S.game.scores[2])
   end
-  UI.ctext(title, 640, 272, 28, TEAM_COL[p.winner], true)
-  UI.ctext(score, 640, 324, 24, UI.CREAM)
-  UI.ctext("End the game now, or play out the remaining cards for the final score?", 640, 376, 17, UI.DIM)
+  UI.ctext(title, 640, py + 22, math.floor(28 + 6 * pf + 0.5), TEAM_COL[p.winner], true)
+  UI.ctext(score, 640, py + 76, math.floor(24 + 5 * pf + 0.5), UI.CREAM)
+  UI.ctext("End the game now, or play out the remaining cards for the final score?", 640, py + 130, math.floor(17 + 4 * pf + 0.5), UI.DIM)
   for _, b in ipairs(S.promptButtons) do b:draw() end
   if not UI.mobile then
     UI.ctext("Enter: end now   ·   P: play it out", 640, 506, 13, { 1, 1, 1, 0.45 })
@@ -650,14 +685,14 @@ local function drawPrompt()
 end
 
 -- which of the human's cards is under (mx, my) (or the current pointer), if they may play now
-local function hoveredHandIndex(mx, my)
-  if not S.awaiting or S.paused or S.talkOpen then return nil end
+local function hoveredHandIndex(mx, my, ignoreAwaiting)
+  if (not ignoreAwaiting and not S.awaiting) or S.paused or S.talkOpen or S.prompt then return nil end
   if not mx then mx, my = UI.mouse() end
   local hand = S.game.hands[HUMAN]
   local hw, hh = S.L.handW, S.L.handH
-  local padX = UI.mobile and 10 or 0
+  local padX = UI.mobile and 14 or 0
   local padTop = UI.mobile and 36 or 30
-  local padBot = UI.mobile and 16 or 0
+  local padBot = UI.mobile and 30 or 0
   -- test from rightmost (drawn on top) to leftmost
   for i = #hand, 1, -1 do
     local sp = S.sprites[hand[i]]
@@ -674,8 +709,8 @@ local function hoveredTalkRow(mx, my)
   if not mx then mx, my = UI.mouse() end
   local y0 = talkRows()
   local tx = talkX()
-  if mx < tx or mx > tx + TALK_W then return nil end
-  local k = math.floor((my - (y0 + 44)) / TALK_ROW) + 1
+  if mx < tx or mx > tx + talkW() then return nil end
+  local k = math.floor((my - (y0 + 44)) / talkRowH()) + 1
   if k >= 1 and k <= #Talk.KINDS then return k end
   return nil
 end
@@ -700,14 +735,19 @@ function Play.update(dt)
     for _, b in ipairs(S.promptButtons) do b:update(dt) end
   end
   -- holding Space (or holding the table on mobile during animations) fast-forwards waits
+  if S.awaiting or S.paused or S.prompt or S.talkOpen then S.fastTouchId = nil end
   local touchFast = UI.mobile and not S.awaiting and not S.prompt and not S.talkOpen
-    and love.mouse.isDown(1) and not S.menuButton:contains(UI.mouse())
+    and (S.fastTouchId ~= nil or (not love.touch and love.mouse.isDown(1) and not S.menuButton:contains(UI.mouse())))
   local speed = ((love.keyboard.isDown("space") and not S.talkOpen) or touchFast) and 4 or 1
   if AUTOPLAY then speed = AUTOPLAY end
   local sdt = dt * speed
   Tween.update(sdt)
 
-  S.hoverIndex = (not UI.mobile or love.mouse.isDown(1)) and hoveredHandIndex() or nil
+  if UI.mobile and S.hoverTouchId then
+    S.hoverIndex = hoveredHandIndex(S.hoverTouchX, S.hoverTouchY)
+  else
+    S.hoverIndex = (not UI.mobile or love.mouse.isDown(1)) and hoveredHandIndex() or nil
+  end
   for i, c in ipairs(S.game.hands[HUMAN]) do
     local sp = S.sprites[c]
     if sp then
@@ -762,7 +802,7 @@ local function drawDeck()
   local remain = #g.deck
   if remain > 0 then
     local labelY = dy + S.L.deckH / 2 + (UI.mobile and 8 or 26)
-    local labelSize = UI.mobile and 20 or 18
+    local labelSize = math.floor((UI.mobile and 20 or 18) + 6 * UI.phoneFactor + 0.5)
     UI.ctext(remain .. (remain == 1 and " card" or " cards"), dx + 20, labelY, labelSize, UI.CREAM, true)
   end
 end
@@ -904,18 +944,21 @@ local function drawMatch()
   if not m then return end
   local x = S.L.hudL
   local hs = S.L.hudScale or 1
+  local pf = UI.phoneFactor
   local w = math.floor(230 * hs + 0.5)
   local topY = UI.mobile and (14 + math.floor(92 * hs + 0.5) + 4) or 118
-  local h = UI.mobile and 60 or 74
+  local h = UI.mobile and math.floor(48 * hs + 0.5) or 74
   UI.panel(x, topY, w, h, 0.7)
-  UI.text("MATCH", x + 12, topY + 5, UI.mobile and 15 or 15, UI.GOLD)
-  UI.text(Match.label(m.bestOf) .. "  ·  game " .. Match.gameNo(m), x + 12, topY + 7, UI.mobile and 13 or 12, UI.DIM, "right", w - 24)
+  UI.text("MATCH", x + 12 * hs, topY + 4 * hs, math.floor(14 * hs + 0.5), UI.GOLD)
+  UI.text(Match.label(m.bestOf) .. "  ·  game " .. Match.gameNo(m), x + 12 * hs, topY + 5 * hs, math.floor(12 * hs + 0.5), UI.DIM, "right", w - 24 * hs)
   local us = S.n == 4 and "Us" or "You"
   local them = S.n == 4 and "Them" or (Portrait.SHORT[S.seats[2].portrait.level] or nameOf(2))
-  local rowY = topY + (UI.mobile and 28 or 36)
-  UI.text(us, x + 12, rowY, 18, UI.CREAM, "left", 90)
-  UI.text(m.wins[1] .. " – " .. m.wins[2], x + 12 + UI.textWidth(us, 18) + 14, rowY - 4, 22, UI.GOLD, "left", 90, true)
-  UI.text(them, x + 12, rowY, 18, UI.CREAM, "right", w - 24)
+  local rowY = topY + math.floor((UI.mobile and 23 or 36) * (UI.mobile and hs / 1.14 or 1) + 0.5)
+  local szTeam = math.floor(16 * hs + 0.5)
+  local szScore = math.floor(20 * hs + 0.5)
+  UI.text(us, x + 12 * hs, rowY, szTeam, UI.CREAM, "left", 90 * hs)
+  UI.text(m.wins[1] .. " – " .. m.wins[2], x + 12 * hs + UI.textWidth(us, szTeam) + 12 * hs, rowY - 3 * hs, szScore, UI.GOLD, "left", 90 * hs, true)
+  UI.text(them, x + 12 * hs, rowY, szTeam, UI.CREAM, "right", w - 24 * hs)
 end
 
 -- opponents' portraits and name plaques (and the partner's in 2 vs 2)
@@ -936,7 +979,7 @@ local function drawSeats()
       local live = Talk.liveClaims(S.game, p)
       if #live > 0 then
         local text = "holds " .. table.concat(live, " & ") .. " di briscola"
-        UI.text(text, pos.px - 110, pos.py + pos.pw * 7 / 12 + 48, 13, UI.GOLD, "center", 220)
+        UI.text(text, pos.px - 130, pos.py + pos.pw * 7 / 12 + 54 + 12 * UI.phoneFactor, math.floor(13 + 4 * UI.phoneFactor + 0.5), UI.GOLD, "center", 260)
       end
     end
   end
@@ -974,9 +1017,12 @@ local function drawHud()
     local label
     if S.n == 2 then label = t == 1 and "Your tricks" or (nameOf(2) .. "'s tricks")
     else label = t == 1 and "Your team" or "Opponents" end
-    local ty = t == 1 and (py - ph / 2 - 52) or (py + ph / 2 + 14)
-    UI.ctext(label, px, ty, 16, UI.DIM, true)
-    UI.ctext(S.shownScores[t] .. " pts", px, ty + 18, 22, UI.GOLD, true)
+    local pf = UI.phoneFactor
+    local lblSz = math.floor(16 + 6 * pf + 0.5)
+    local ptsSz = math.floor(22 + 8 * pf + 0.5)
+    local ty = t == 1 and (py - ph / 2 - 52 - 14 * pf) or (py + ph / 2 + 12)
+    UI.ctext(label, px, ty, lblSz, UI.DIM, true)
+    UI.ctext(S.shownScores[t] .. " pts", px, ty + lblSz + 2, ptsSz, UI.GOLD, true)
   end
 end
 
@@ -984,24 +1030,36 @@ end
 local function drawTalkMenu()
   local y0, h = talkRows()
   local tx = talkX()
-  UI.panel(tx, y0, TALK_W, h, 0.95)
-  UI.text("TABLE TALK", tx + 16, y0 + 10, 16, UI.GOLD)
-  UI.text("everyone hears it", tx, y0 + 12, 13, UI.DIM, "right", TALK_W - 16)
+  local tw, tr = talkW(), talkRowH()
+  local pf = UI.phoneFactor
+  UI.panel(tx, y0, tw, h, 0.95)
+  UI.text("TABLE TALK", tx + 16, y0 + 10, math.floor(16 + 4 * pf + 0.5), UI.GOLD)
+  UI.text("everyone hears it", tx, y0 + 12, math.floor(13 + 3 * pf + 0.5), UI.DIM, "right", tw - 16)
   local hover = (not UI.mobile or love.mouse.isDown(1)) and hoveredTalkRow() or nil
   local rowPad = UI.mobile and 6 or 2
+  local szNum = math.floor(17 + 4 * pf + 0.5)
+  local szSub = math.floor(13 + 3 * pf + 0.5)
   for k, kind in ipairs(Talk.KINDS) do
-    local ry = y0 + 44 + (k - 1) * TALK_ROW
+    local ry = y0 + 44 + (k - 1) * tr
     local ok = Talk.allowed(S.game, HUMAN, kind)
     if ok and hover == k then
       lg.setColor(1, 0.85, 0.4, 0.16)
-      lg.rectangle("fill", tx + 6, ry, TALK_W - 12, TALK_ROW - 2, 6, 6)
+      lg.rectangle("fill", tx + 6, ry, tw - 12, tr - 2, 6, 6)
     end
     local a = ok and 1 or 0.32
-    UI.text(tostring(k), tx + 14, ry + rowPad + 7, 17, { UI.GOLD[1], UI.GOLD[2], UI.GOLD[3], a })
+    UI.text(tostring(k), tx + 14, ry + rowPad + 7, szNum, { UI.GOLD[1], UI.GOLD[2], UI.GOLD[3], a })
     local m = Talk.MENU[kind]
-    UI.text(m[1], tx + 40, ry + rowPad, 17, { UI.CREAM[1], UI.CREAM[2], UI.CREAM[3], a })
-    UI.text(m[2], tx + 40, ry + rowPad + 20, 13, { UI.DIM[1], UI.DIM[2], UI.DIM[3], a * 0.9 })
+    UI.text(m[1], tx + 40, ry + rowPad, szNum, { UI.CREAM[1], UI.CREAM[2], UI.CREAM[3], a })
+    UI.text(m[2], tx + 40, ry + rowPad + math.floor(20 + 4 * pf + 0.5), szSub, { UI.DIM[1], UI.DIM[2], UI.DIM[3], a * 0.9 })
   end
+end
+
+local function pausePanelRect()
+  local pf = UI.phoneFactor
+  local pw = math.floor(360 + 80 * pf + 0.5)
+  local ph = math.floor(350 + 50 * pf + 0.5)
+  local py = math.floor(260 - 20 * pf + 0.5)
+  return 640 - pw / 2, py, pw, ph
 end
 
 -- draw the table back to front: cards, status, bubbles, messages, then overlays
@@ -1022,19 +1080,22 @@ function Play.draw()
   for _, sp in ipairs(list) do drawSprite(sp) end
 
   -- status
+  local pf = UI.phoneFactor
   if S.status ~= "" then
     local text = S.status
     if S.thinking then
       local dots = math.floor(love.timer.getTime() * 3) % 4
       text = nameOf(S.thinking) .. " is thinking" .. string.rep(".", dots)
     end
-    local w = math.max(320, UI.textWidth(text, 20) + 40)
-    UI.panel(640 - w / 2, S.L.statusY, w, 38, 0.6)
-    UI.ctext(text, 640, S.L.statusY + 8, 20, UI.CREAM)
+    local sz = math.floor(20 + 6 * pf + 0.5)
+    local sh = math.floor(38 + 10 * pf + 0.5)
+    local w = math.max(340, UI.textWidth(text, sz) + 44)
+    UI.panel(640 - w / 2, S.L.statusY, w, sh, 0.6)
+    UI.ctext(text, 640, S.L.statusY + math.floor((sh - UI.textHeight(sz)) / 2 + 0.5), sz, UI.CREAM)
   end
   if S.awaiting then
     if UI.mobile then
-      UI.ctext("Tap a card to play   ·   Hold table to speed up", 640, 777, 14, { 1, 1, 1, 0.45 })
+      UI.ctext("Tap a card to play   ·   Hold table to speed up", 640, 777, math.floor(14 + 4 * pf + 0.5), { 1, 1, 1, 0.45 })
     else
       local talk = S.n == 4 and "   ·   T talks" or ""
       UI.ctext("Click a card or press 1–3" .. talk .. "   ·   hold Space to speed up   ·   M " ..
@@ -1055,7 +1116,7 @@ function Play.draw()
     local a = 1
     if t.t < 0.2 then a = t.t / 0.2 elseif t.t > 1.3 then a = math.max(0, 1 - (t.t - 1.3) / 0.5) end
     local col = { t.color[1], t.color[2], t.color[3], a }
-    UI.ctext(t.text, t.x, t.y - t.t * 18, 30, col, true)
+    UI.ctext(t.text, t.x, t.y - t.t * 18, math.floor(30 + 8 * pf + 0.5), col, true)
   end
 
   S.menuButton:draw()
@@ -1069,8 +1130,9 @@ function Play.draw()
   if S.paused then
     lg.setColor(0, 0, 0, 0.6)
     lg.rectangle("fill", UI.left, UI.top, UI.right - UI.left, UI.bottom - UI.top)
-    UI.panel(640 - 180, 260, 360, 350, 0.92)
-    UI.ctext("Paused", 640, 285, 40, UI.GOLD, true)
+    local px, py, pw, ph = pausePanelRect()
+    UI.panel(px, py, pw, ph, 0.92)
+    UI.ctext("Paused", 640, py + 24, math.floor(40 + 10 * pf + 0.5), UI.GOLD, true)
     for _, b in ipairs(S.pauseButtons) do b:draw() end
   end
 end
@@ -1083,6 +1145,10 @@ function Play.devOpenTalk() if canTalk() then S.talkOpen = true end end
 function Play.mousepressed(x, y, b)
   if S.paused then
     for _, btn in ipairs(S.pauseButtons) do if btn:mousepressed(x, y, b) then return end end
+    if b == 1 then
+      local px, py, pw, ph = pausePanelRect()
+      if x < px or x > px + pw or y < py or y > py + ph then S.paused = false end
+    end
     return
   end
   if S.menuButton:mousepressed(x, y, b) then return end
@@ -1108,6 +1174,38 @@ function Play.mousepressed(x, y, b)
   if b == 1 and S.awaiting then
     local i = hoveredHandIndex(x, y)
     if i then S.choice = i end
+  elseif b == 1 and S.trumpShown and not S.thinking and not S.paused and not S.prompt and not S.talkOpen then
+    local i = hoveredHandIndex(x, y, true)
+    if i then
+      S.bufferedCard = S.game.hands[HUMAN][i]
+      S.bufferedAt = love.timer.getTime()
+    end
+  end
+end
+
+function Play.touchpressed(id, x, y)
+  S.hoverTouchId, S.hoverTouchX, S.hoverTouchY = id, x, y
+  if not S.paused and not S.prompt and not S.talkOpen and not S.awaiting then
+    local px, py, pw, ph = infoPanelRect()
+    local onInfo = UI.mobile and x >= px and x <= px + pw and y >= py and y <= py + ph
+    local onCard = S.trumpShown and not S.thinking and hoveredHandIndex(x, y, true) ~= nil
+    if not S.menuButton:contains(x, y) and not onInfo and not onCard then
+      S.fastTouchId = id
+    end
+  end
+  Play.mousepressed(x, y, 1)
+end
+
+function Play.touchmoved(id, x, y)
+  if S.hoverTouchId == id then
+    S.hoverTouchX, S.hoverTouchY = x, y
+  end
+end
+
+function Play.touchreleased(id)
+  if S.fastTouchId == id then S.fastTouchId = nil end
+  if S.hoverTouchId == id then
+    S.hoverTouchId, S.hoverTouchX, S.hoverTouchY = nil, nil, nil
   end
 end
 

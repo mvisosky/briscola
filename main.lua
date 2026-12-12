@@ -217,15 +217,47 @@ function love.draw()
 end
 
 -- Input goes to the topmost layer only: gallery, then Options, then the current scene.
-function love.mousepressed(x, y, b)
+function love.mousepressed(x, y, b, istouch)
+  if UI.mobile and istouch then return end
   if gallery then gallery = false return end
   local vx, vy = UI.toVirtual(x, y)
   if Options.open then Options.mousepressed(vx, vy, b) return end
   if current.mousepressed then current.mousepressed(vx, vy, b) end
 end
 
-function love.mousereleased()
+function love.mousereleased(x, y, b, istouch)
+  if UI.mobile and istouch then return end
   if Options.open then Options.mousereleased() end
+end
+
+function love.touchpressed(id, x, y)
+  if gallery then gallery = false return end
+  local vx, vy = UI.toVirtual(x, y)
+  if Options.open then
+    if Options.touchpressed then Options.touchpressed(id, vx, vy)
+    else Options.mousepressed(vx, vy, 1) end
+    return
+  end
+  if current.touchpressed then current.touchpressed(id, vx, vy)
+  elseif current.mousepressed then current.mousepressed(vx, vy, 1) end
+end
+
+function love.touchmoved(id, x, y)
+  local vx, vy = UI.toVirtual(x, y)
+  if Options.open then
+    if Options.touchmoved then Options.touchmoved(id, vx, vy) end
+    return
+  end
+  if current.touchmoved then current.touchmoved(id, vx, vy) end
+end
+
+function love.touchreleased(id, x, y)
+  local vx, vy = UI.toVirtual(x, y)
+  if Options.open then
+    if Options.touchreleased then Options.touchreleased(id, vx, vy) end
+    return
+  end
+  if current.touchreleased then current.touchreleased(id, vx, vy) end
 end
 
 -- F2, F11, M and N work everywhere; other keys go to the topmost layer.

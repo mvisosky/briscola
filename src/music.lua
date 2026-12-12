@@ -566,9 +566,11 @@ function Music.update(dt, muted)
     return
   end
   source:setVolume(volume * BASE_VOLUME * Music.volume)
-  while source:getFreeBufferCount() > 0 do
+  local rendered = 0
+  while rendered < 2 and source:getFreeBufferCount() > 0 do
     render(CHUNK, write)
     source:queue(sd)
+    rendered = rendered + 1
   end
   if not source:isPlaying() then source:play() end
 end

@@ -4,6 +4,7 @@ local lg = love.graphics
 
 local Art = {}
 Art.W, Art.H = 240, 400 -- native canvas size of a card (drawn scaled down)
+Art.largeIndices = false
 
 local faces, back = {}, nil
 
@@ -369,22 +370,47 @@ local function indices(c)
   local function one()
     if ST.indices == "box" then
       lg.setFont(fontIndex)
-      col(ST.paper); lg.rectangle("fill", 21, 22, 38, 70, 6, 6)
-      col(sc, 0.6); lg.setLineWidth(1); lg.rectangle("line", 21, 22, 38, 70, 6, 6)
-      col(sc)
-      lg.printf(label, 16, 25, 48, "center")
-      Art.symbol(suit, 40, 73, 0.32)
+      if Art.largeIndices then
+        col(ST.paper); lg.rectangle("fill", 15, 16, 44, 80, 7, 7)
+        col(sc, 0.72); lg.setLineWidth(1.8); lg.rectangle("line", 15, 16, 44, 80, 7, 7); lg.setLineWidth(1)
+        col(sc)
+        lg.printf(label, 11, 17, 52, "center")
+        lg.printf(label, 12, 17, 52, "center")
+        Art.symbol(suit, 37, 75, 0.42)
+      else
+        col(ST.paper); lg.rectangle("fill", 21, 22, 38, 70, 6, 6)
+        col(sc, 0.6); lg.setLineWidth(1); lg.rectangle("line", 21, 22, 38, 70, 6, 6)
+        col(sc)
+        lg.printf(label, 16, 25, 48, "center")
+        Art.symbol(suit, 40, 73, 0.32)
+      end
     elseif ST.indices == "corner" then
       -- a bold numeral in the corner, with a small underline
       lg.setFont(fontCorner)
-      col(sc); lg.printf(label, 4, 14, 64, "center")
-      lg.setLineWidth(2); lg.line(24, 56, 48, 56)
+      if Art.largeIndices then
+        col(sc)
+        lg.printf(label, 2, 11, 60, "center")
+        lg.printf(label, 3, 11, 60, "center")
+        lg.setLineWidth(2.6); lg.line(18, 60, 46, 60); lg.setLineWidth(1)
+      else
+        col(sc); lg.printf(label, 4, 14, 64, "center")
+        lg.setLineWidth(2); lg.line(24, 56, 48, 56)
+      end
     else -- boxed: a small boxed numeral, set in from the corner
-      local bw, bh, bx, by = 38, 32, 20, 23
       lg.setFont(fontBoxed)
-      col(ST.paper); lg.rectangle("fill", bx, by, bw, bh, 5, 5)
-      col(sc, 0.6); lg.setLineWidth(1); lg.rectangle("line", bx, by, bw, bh, 5, 5)
-      col(sc); lg.printf(label, bx, by + (bh - fontBoxed:getHeight()) / 2, bw, "center")
+      if Art.largeIndices then
+        local bw, bh, bx, by = 44, 42, 15, 17
+        col(ST.paper); lg.rectangle("fill", bx, by, bw, bh, 6, 6)
+        col(sc, 0.72); lg.setLineWidth(1.8); lg.rectangle("line", bx, by, bw, bh, 6, 6); lg.setLineWidth(1)
+        col(sc)
+        lg.printf(label, bx, by + (bh - fontBoxed:getHeight()) / 2, bw, "center")
+        lg.printf(label, bx + 1, by + (bh - fontBoxed:getHeight()) / 2, bw, "center")
+      else
+        local bw, bh, bx, by = 38, 32, 20, 23
+        col(ST.paper); lg.rectangle("fill", bx, by, bw, bh, 5, 5)
+        col(sc, 0.6); lg.setLineWidth(1); lg.rectangle("line", bx, by, bw, bh, 5, 5)
+        col(sc); lg.printf(label, bx, by + (bh - fontBoxed:getHeight()) / 2, bw, "center")
+      end
     end
   end
   one()
@@ -981,10 +1007,10 @@ end
 
 -- (re)render all 40 faces and the back, releasing any old canvases
 function Art.load()
-  fontIndex = fontIndex or lg.newFont(32)
-  fontBanner = fontBanner or lg.newFont(19)
-  fontCorner = fontCorner or lg.newFont(40)
-  fontBoxed = fontBoxed or lg.newFont(26)
+  fontIndex = lg.newFont(Art.largeIndices and 40 or 32)
+  fontBanner = lg.newFont(Art.largeIndices and 23 or 19)
+  fontCorner = lg.newFont(Art.largeIndices and 48 or 40)
+  fontBoxed = lg.newFont(Art.largeIndices and 34 or 26)
   for c = 1, 40 do
     local old = faces[c]
     faces[c] = render(function() drawFace(c) end)

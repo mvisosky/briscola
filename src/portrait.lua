@@ -543,6 +543,8 @@ function Portrait:drawBubble(x, y, tx, ty, alignRight)
   local bw = UI.textWidth(b.text, size) + 26
   local bh = UI.textHeight(size) + 14
   if alignRight then x = x - bw end
+  x = math.max(UI.left + 12, math.min(UI.right - bw - 12, x))
+  y = math.max(UI.top + 12, math.min(UI.bottom - bh - 12, y))
   local paper = b.talk and { 1.0, 0.92, 0.66 } or { 0.98, 0.95, 0.86 }
   local pop = 0.9 + 0.1 * math.min(1, b.t * 8)
   lg.push()
